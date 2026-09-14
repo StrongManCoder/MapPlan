@@ -6,15 +6,27 @@
 //
 
 import UIKit
+import AMapFoundationKit
+import AMapSearchKit
+import MAMapKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
-
-
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        configureAMap()
         return true
+    }
+
+    private func configureAMap() {
+        MAMapView.updatePrivacyShow(.didShow, privacyInfo: .didContain)
+        MAMapView.updatePrivacyAgree(.didAgree)
+        AMapSearchAPI.updatePrivacyShow(.didShow, privacyInfo: .didContain)
+        AMapSearchAPI.updatePrivacyAgree(.didAgree)
+
+        let key = (Bundle.main.object(forInfoDictionaryKey: "AMapAPIKey") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        AMapServices.shared().apiKey = key
     }
 
     // MARK: UISceneSession Lifecycle
@@ -33,4 +45,3 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 
 }
-

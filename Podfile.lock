@@ -1,0 +1,35 @@
+PODS:
+  - AMap3DMap (11.2.100):
+    - AMapFoundation (>= 1.9.0)
+  - AMapFoundation (1.9.1)
+  - AMapSearch (9.8.1):
+    - AMapFoundation (>= 1.9.0)
+  - GRDB.swift (6.24.1):
+    - GRDB.swift/standard (= 6.24.1)
+  - GRDB.swift/standard (6.24.1)
+  - SnapKit (5.7.1)
+
+DEPENDENCIES:
+  - AMap3DMap
+  - AMapSearch
+  - GRDB.swift (~> 6.24)
+  - SnapKit (~> 5.7.1)
+
+SPEC REPOS:
+  trunk:
+    - AMap3DMap
+    - AMapFoundation
+    - AMapSearch
+    - GRDB.swift
+    - SnapKit
+
+SPEC CHECKSUMS:
+  AMap3DMap: 4718171fccb20e827d48ce9cefb20d67f35441f1
+  AMapFoundation: 8c511ce0584873bc6febb071365b2bfd62ce4a11
+  AMapSearch: bbbaa101ed94f3b51ab3a867d030a5336555138e
+  GRDB.swift: 136dcb5d8dddca50aae3ba7d77475f79e7232cd8
+  SnapKit: d612e99e678a2d3b95bf60b0705ed0a35c03484a
+
+PODFILE CHECKSUM: 4e8939d09d454f3ded7d83c463f8e245faa12ee9
+
+COCOAPODS: 1.16.2

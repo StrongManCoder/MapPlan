@@ -1,0 +1,23 @@
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+
+# CocoaPods
+Pods/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Local secrets
+Config/Secrets.xcconfig
+*.local.xcconfig
+.env
+.env.*
+!.env.example
