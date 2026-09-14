@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const district = searchParams.get("district")?.trim() ?? "";
     const requestedStatus = searchParams.get("status") ?? "active";
     const includeDeletedRequested = searchParams.get("include_deleted") === "1";
-    const supportedStatuses = new Set(["active", "all", "normal", "discarded"]);
+    const supportedStatuses = new Set(["active", "all", "normal", "discarded", "deleted"]);
     if (!supportedStatuses.has(requestedStatus)) {
       return errorResponse("不支持的摄像头状态筛选。", 400);
     }
@@ -52,10 +52,16 @@ export async function GET(request: NextRequest) {
     if (!includeDeleted) {
       queryBuilder = queryBuilder.is("deleted_at", null);
     }
-    if (status === "discarded") {
-      queryBuilder = queryBuilder.ilike("use_status", "discarded");
+    if (status === "deleted") {
+      queryBuilder = queryBuilder.not("deleted_at", "is", null);
+    } else if (status === "discarded") {
+      queryBuilder = queryBuilder
+        .is("deleted_at", null)
+        .ilike("use_status", "discarded");
     } else if (status === "normal") {
-      queryBuilder = queryBuilder.or("use_status.is.null,use_status.neq.discarded");
+      queryBuilder = queryBuilder
+        .is("deleted_at", null)
+        .or("use_status.is.null,use_status.neq.discarded");
     }
     if (query) {
       queryBuilder = queryBuilder.or(

@@ -501,6 +501,28 @@ h2 {
   overflow-x: auto;
 }
 
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.pagination-button {
+  min-width: 104px;
+  justify-content: center;
+}
+
+.pagination-label {
+  min-width: 120px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 .camera-table {
   width: 100%;
   border-collapse: collapse;
@@ -815,6 +837,19 @@ h2 {
   .camera-name,
   .camera-id {
     max-width: 150px;
+  }
+
+  .pagination-bar {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .pagination-button {
+    min-width: 92px;
+  }
+
+  .pagination-label {
+    min-width: auto;
   }
 
   .auth-panel {

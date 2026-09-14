@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import {
   ArchiveRestore,
   Check,
+  ChevronLeft,
   ChevronRight,
   CircleHelp,
   Download,
@@ -18,7 +19,7 @@ import {
   Upload,
   X
 } from "lucide-react";
-import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { CameraFormValues, CameraListResponse, CameraRecord, ImportResponse } from "@/lib/types";
@@ -45,6 +46,8 @@ const emptyForm: CameraFormValues = {
   pano_id: null,
   has_pano: false
 };
+
+const PAGE_SIZE = 100;
 
 const fields: Array<{ key: keyof CameraFormValues; label: string; type?: string }> = [
   { key: "external_id", label: "外部 ID" },
@@ -95,77 +98,66 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
-  const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const snapshotRef = useRef<string | null>(null);
+  const requestIdRef = useRef(0);
 
-  const districts = useMemo(
-    () =>
-      Array.from(
-        new Set(cameras.map((camera) => camera.district).filter((value): value is string => Boolean(value)))
-      ).sort((a, b) => a.localeCompare(b, "zh-CN")),
-    [cameras]
-  );
-
-  const filteredCameras = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-    return cameras.filter((camera) => {
-      const matchesSearch =
-        !keyword ||
-        [camera.name, camera.source_id, camera.external_id, camera.district]
-          .filter(Boolean)
-          .some((value) => value!.toLowerCase().includes(keyword));
-      const cameraStatus = displayStatus(camera);
-      const matchesStatus = statusFilter === "all" || cameraStatus === statusFilter;
-      const matchesDistrict = !districtFilter || camera.district === districtFilter;
-      return matchesSearch && matchesStatus && matchesDistrict;
-    });
-  }, [cameras, districtFilter, search, statusFilter]);
-
-  async function loadCameras(showSpinner = true) {
+  const loadCameras = useCallback(async (
+    targetPage = 0,
+    resetSnapshot = targetPage === 0,
+    showSpinner = true
+  ) => {
+    const requestId = ++requestIdRef.current;
     if (showSpinner) setIsLoading(true);
     try {
-      const loaded: CameraRecord[] = [];
-      let cursor: string | null = null;
-      let snapshot: string | null = null;
-      let pageCount = 0;
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        cursor: String(targetPage * PAGE_SIZE),
+        status: statusFilter,
+        include_deleted: "1"
+      });
+      const query = search.trim();
+      if (query) params.set("q", query);
+      if (districtFilter.trim()) params.set("district", districtFilter.trim());
 
-      do {
-        const params = new URLSearchParams({
-          limit: "500",
-          status: "all",
-          include_deleted: "1"
-        });
-        if (cursor) params.set("cursor", cursor);
-        if (snapshot) params.set("snapshot", snapshot);
+      const snapshot = resetSnapshot ? null : snapshotRef.current;
+      if (snapshot) params.set("snapshot", snapshot);
 
-        const response = await fetch(`/api/v1/cameras?${params.toString()}`, {
-          cache: "no-store"
-        });
-        if (response.status === 401) {
-          router.replace("/login");
-          return;
-        }
-        if (!response.ok) throw new Error(await readError(response, "读取摄像头失败。"));
+      const response = await fetch(`/api/v1/cameras?${params.toString()}`, {
+        cache: "no-store"
+      });
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (!response.ok) throw new Error(await readError(response, "读取摄像头失败。"));
 
-        const result = (await response.json()) as CameraListResponse;
-        loaded.push(...result.data);
-        snapshot ??= result.snapshot_at ?? null;
-        cursor = result.has_more ? result.next_cursor : null;
-        pageCount += 1;
-        if (pageCount > 100) throw new Error("摄像头数据分页异常，请稍后重试。");
-      } while (cursor);
+      const result = (await response.json()) as CameraListResponse;
+      if (requestId !== requestIdRef.current) return;
 
-      setCameras(loaded);
-      setLastLoadedAt(new Date().toISOString());
+      setCameras(result.data);
+      setTotalCount(typeof result.count === "number" ? result.count : null);
+      setHasMore(result.has_more);
+      setPage(targetPage);
+      if (result.snapshot_at) snapshotRef.current = result.snapshot_at;
     } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "读取摄像头失败。" });
+      if (requestId === requestIdRef.current) {
+        setNotice({ kind: "error", text: error instanceof Error ? error.message : "读取摄像头失败。" });
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) setIsLoading(false);
     }
-  }
+  }, [districtFilter, router, search, statusFilter]);
 
   useEffect(() => {
-    void loadCameras();
-  }, []);
+    const timer = window.setTimeout(() => {
+      snapshotRef.current = null;
+      void loadCameras(0, true);
+    }, search.trim() ? 320 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadCameras, search]);
 
   function openEditor(camera: CameraRecord | null) {
     setSelected(camera);
@@ -213,11 +205,6 @@ export default function DashboardPage() {
       });
       if (!response.ok) throw new Error(await readError(response, "保存失败。"));
       const saved = (await response.json()) as CameraRecord;
-      setCameras((current) =>
-        isNew
-          ? [saved, ...current]
-          : current.map((camera) => (camera.source_id === saved.source_id ? saved : camera))
-      );
       setSelected(saved);
       setForm({
         source_id: saved.source_id,
@@ -236,6 +223,7 @@ export default function DashboardPage() {
         pano_id: saved.pano_id,
         has_pano: saved.has_pano
       });
+      await loadCameras(page, true, false);
       setNotice({ kind: "success", text: isNew ? "摄像头已创建。" : "摄像头已保存。" });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "保存失败。" });
@@ -256,9 +244,9 @@ export default function DashboardPage() {
       const response = await fetch(endpoint, { method });
       if (!response.ok) throw new Error(await readError(response, "操作失败。"));
       const changed = (await response.json()) as CameraRecord;
-      setCameras((current) => current.map((camera) => (camera.source_id === changed.source_id ? changed : camera)));
       setSelected(changed);
       setForm((current) => ({ ...current, use_status: changed.use_status }));
+      await loadCameras(page, true, false);
       setNotice({ kind: "success", text: successText });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "操作失败。" });
@@ -281,7 +269,7 @@ export default function DashboardPage() {
       });
       if (!response.ok) throw new Error(await readError(response, "导入失败。"));
       const result = (await response.json()) as ImportResponse;
-      await loadCameras(false);
+      await loadCameras(0, true, false);
       setNotice({
         kind: "success",
         text: `导入完成：新增 ${result.inserted} 条，更新 ${result.updated} 条，重复 ${result.duplicate} 条，无效 ${result.invalid} 条，删除 ${result.deleted} 条。`
@@ -348,7 +336,7 @@ export default function DashboardPage() {
             <p className="page-description">线上编辑会同步到 iOS 的本地缓存，地图端继续支持离线查询与路线避让。</p>
           </div>
           <div className="heading-actions">
-            <button className="button button-quiet" type="button" onClick={() => void loadCameras()} disabled={isLoading}>
+            <button className="button button-quiet" type="button" onClick={() => void loadCameras(0, true)} disabled={isLoading}>
               <RefreshCw size={16} aria-hidden="true" className={isLoading ? "spin" : ""} />
               刷新
             </button>
@@ -375,20 +363,20 @@ export default function DashboardPage() {
 
         <div className="metric-strip" aria-label="数据概览">
           <div className="metric">
-            <span className="metric-label">记录总数</span>
-            <strong>{cameras.length}</strong>
+            <span className="metric-label">云端记录总数</span>
+            <strong>{totalCount ?? (isLoading ? "..." : "—")}</strong>
           </div>
           <div className="metric">
-            <span className="metric-label">正常</span>
+            <span className="metric-label">本页正常</span>
             <strong>{cameras.filter((camera) => displayStatus(camera) === "正常").length}</strong>
           </div>
           <div className="metric">
-            <span className="metric-label">已废弃</span>
+            <span className="metric-label">本页废弃</span>
             <strong>{cameras.filter((camera) => displayStatus(camera) === "已废弃").length}</strong>
           </div>
           <div className="metric metric-last">
-            <span className="metric-label">最近读取</span>
-            <strong>{lastLoadedAt ? formatDate(lastLoadedAt) : "正在读取"}</strong>
+            <span className="metric-label">当前页</span>
+            <strong>{totalCount === null ? "—" : `${page + 1} / ${Math.max(1, Math.ceil(totalCount / PAGE_SIZE))}`}</strong>
           </div>
         </div>
 
@@ -407,14 +395,16 @@ export default function DashboardPage() {
               </label>
               <select aria-label="按状态筛选" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="all">全部状态</option>
-                <option value="正常">正常</option>
-                <option value="已废弃">已废弃</option>
-                <option value="已删除">已删除</option>
+                <option value="normal">正常</option>
+                <option value="discarded">已废弃</option>
+                <option value="deleted">已删除</option>
               </select>
-              <select aria-label="按行政区筛选" value={districtFilter} onChange={(event) => setDistrictFilter(event.target.value)}>
-                <option value="">全部行政区</option>
-                {districts.map((district) => <option key={district} value={district}>{district}</option>)}
-              </select>
+              <input
+                aria-label="按行政区筛选"
+                placeholder="行政区"
+                value={districtFilter}
+                onChange={(event) => setDistrictFilter(event.target.value)}
+              />
               <button className="button button-quiet import-button" type="button" onClick={() => fileInputRef.current?.click()}>
                 <Upload size={16} aria-hidden="true" />
                 导入 JSON
@@ -423,7 +413,11 @@ export default function DashboardPage() {
             </div>
 
             <div className="list-summary">
-              <span>显示 {filteredCameras.length} / {cameras.length} 条</span>
+              <span>
+                {totalCount === 0
+                  ? "没有匹配记录"
+                  : `显示 ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalCount ?? 0)} / ${totalCount ?? "—"} 条`}
+              </span>
               <button className="text-button" type="button" onClick={() => void exportData("csv")}>
                 <FileUp size={15} aria-hidden="true" />
                 导出 CSV
@@ -433,7 +427,7 @@ export default function DashboardPage() {
             <div className="camera-table-wrap">
               {isLoading ? (
                 <div className="empty-state">正在读取云端摄像头...</div>
-              ) : filteredCameras.length === 0 ? (
+              ) : cameras.length === 0 ? (
                 <div className="empty-state">
                   <MapPin size={28} aria-hidden="true" />
                   <strong>没有匹配记录</strong>
@@ -452,7 +446,7 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredCameras.map((camera) => {
+                    {cameras.map((camera) => {
                       const status = displayStatus(camera);
                       const isSelected = selected?.source_id === camera.source_id;
                       return (
@@ -480,6 +474,32 @@ export default function DashboardPage() {
                   </tbody>
                 </table>
               )}
+            </div>
+            <div className="pagination-bar" aria-label="摄像头分页">
+              <button
+                className="button button-quiet pagination-button"
+                type="button"
+                onClick={() => void loadCameras(page - 1, false)}
+                disabled={isLoading || page === 0}
+                title="上一页"
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+                上一页
+              </button>
+              <span className="pagination-label">
+                第 {page + 1} 页
+                {totalCount === null ? "" : ` / ${Math.max(1, Math.ceil(totalCount / PAGE_SIZE))} 页`}
+              </span>
+              <button
+                className="button button-quiet pagination-button"
+                type="button"
+                onClick={() => void loadCameras(page + 1, false)}
+                disabled={isLoading || !hasMore}
+                title="下一页"
+              >
+                下一页
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
             </div>
           </div>
 
