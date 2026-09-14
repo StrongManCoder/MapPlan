@@ -4,8 +4,6 @@ import UIKit
 
 final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDelegate {
     private let camera: CameraPosition
-    private let onSaved: (CameraPosition) -> Void
-    private let cameraDatabase = CameraDatabase.shared
 
     private var mapView: MAMapView!
     private var selectedAnnotation: MAPointAnnotation?
@@ -13,12 +11,8 @@ final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDel
     private var coordinateLabel: UILabel!
     private var saveButton: UIBarButtonItem!
 
-    init(
-        camera: CameraPosition,
-        onSaved: @escaping (CameraPosition) -> Void
-    ) {
+    init(camera: CameraPosition) {
         self.camera = camera
-        self.onSaved = onSaved
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -28,7 +22,7 @@ final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDel
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "手动纠偏"
+        title = "纠偏预览"
         view.backgroundColor = .systemBackground
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "xmark"),
@@ -38,7 +32,7 @@ final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDel
         )
         navigationItem.leftBarButtonItem?.accessibilityLabel = "关闭"
         saveButton = UIBarButtonItem(
-            title: "保存",
+            title: "复制坐标",
             style: .done,
             target: self,
             action: #selector(saveCorrection)
@@ -85,7 +79,7 @@ final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDel
         titleLabel.numberOfLines = 2
 
         let instructionLabel = UILabel()
-        instructionLabel.text = "请在原摄像头附近点击地图，选择纠偏后的摄像头位置"
+        instructionLabel.text = "点击地图或拖动绿色标记预览纠偏位置；正式修改请在管理后台完成"
         instructionLabel.textColor = .secondaryLabel
         instructionLabel.font = .preferredFont(forTextStyle: .subheadline)
         instructionLabel.numberOfLines = 2
@@ -140,32 +134,11 @@ final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDel
             return
         }
 
-        let correctedCamera = CameraPosition(
-            sourceID: "manual-correction:\(UUID().uuidString)",
-            externalID: camera.externalID,
-            name: "手动纠偏\(camera.displayName)",
-            longitude: selectedCoordinate.longitude,
-            latitude: selectedCoordinate.latitude,
-            direction: camera.direction,
-            type: camera.type,
-            dataSource: camera.dataSource,
-            useStatus: camera.useStatus,
-            zone: camera.zone,
-            permitZone: camera.permitZone,
-            district: camera.district,
-            confidence: camera.confidence,
-            panoID: camera.panoID,
-            hasPano: camera.hasPano,
-            createdAt: Date()
+        UIPasteboard.general.string = coordinateText(selectedCoordinate)
+        showMessage(
+            title: "坐标已复制",
+            message: "\(coordinateText(selectedCoordinate))\n请在管理后台编辑 \(camera.displayName) 并保存新位置。"
         )
-
-        do {
-            try cameraDatabase.insertCamera(correctedCamera)
-            onSaved(correctedCamera)
-            dismiss(animated: true)
-        } catch {
-            showMessage(title: "保存失败", message: error.localizedDescription)
-        }
     }
 
     func mapView(_ mapView: MAMapView!, didSingleTappedAt coordinate: CLLocationCoordinate2D) {
@@ -193,7 +166,34 @@ final class ManualCameraCorrectionViewController: UIViewController, MAMapViewDel
         view.annotation = annotation
         view.canShowCallout = true
         view.pinColor = isSelected ? .green : .red
+        view.isDraggable = isSelected
         return view
+    }
+
+    func mapView(
+        _ mapView: MAMapView!,
+        annotationView view: MAAnnotationView!,
+        didChange newState: MAAnnotationViewDragState,
+        fromOldState oldState: MAAnnotationViewDragState
+    ) {
+        guard let annotation = view.annotation as? MAPointAnnotation,
+              annotation === selectedAnnotation else {
+            return
+        }
+
+        switch newState {
+        case .dragging, .ending:
+            updateSelectedCoordinate(annotation.coordinate)
+        default:
+            break
+        }
+    }
+
+    private func updateSelectedCoordinate(_ coordinate: CLLocationCoordinate2D) {
+        selectedCoordinate = coordinate
+        coordinateLabel.text = "新位置：\(coordinateText(coordinate))"
+        saveButton.isEnabled = true
+        selectedAnnotation?.subtitle = coordinateText(coordinate)
     }
 
     private func coordinateText(_ coordinate: CLLocationCoordinate2D) -> String {

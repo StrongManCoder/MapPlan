@@ -18,6 +18,45 @@ struct CameraPosition: Identifiable, Equatable {
     let panoID: String?
     let hasPano: Bool
     let createdAt: Date
+    let updatedAt: Date
+
+    init(
+        sourceID: String,
+        externalID: String?,
+        name: String,
+        longitude: Double,
+        latitude: Double,
+        direction: String?,
+        type: String?,
+        dataSource: String?,
+        useStatus: String?,
+        zone: String?,
+        permitZone: String?,
+        district: String?,
+        confidence: String?,
+        panoID: String?,
+        hasPano: Bool,
+        createdAt: Date,
+        updatedAt: Date = Date()
+    ) {
+        self.sourceID = sourceID
+        self.externalID = externalID
+        self.name = name
+        self.longitude = longitude
+        self.latitude = latitude
+        self.direction = direction
+        self.type = type
+        self.dataSource = dataSource
+        self.useStatus = useStatus
+        self.zone = zone
+        self.permitZone = permitZone
+        self.district = district
+        self.confidence = confidence
+        self.panoID = panoID
+        self.hasPano = hasPano
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
 
     var id: String {
         sourceID

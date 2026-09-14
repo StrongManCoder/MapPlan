@@ -40,10 +40,33 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
             action: #selector(exportDatabaseToClipboard)
         )
         exportItem.accessibilityLabel = "导出摄像头数据并复制"
-        navigationItem.rightBarButtonItems = [navigationItem.rightBarButtonItem!, exportItem]
+        let syncItem = UIBarButtonItem(
+            image: UIImage(systemName: "arrow.triangle.2.circlepath"),
+            style: .plain,
+            target: self,
+            action: #selector(syncCloudData)
+        )
+        syncItem.accessibilityLabel = "同步云端摄像头数据"
+        navigationItem.rightBarButtonItems = [navigationItem.rightBarButtonItem!, syncItem, exportItem]
 
         buildInterface()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(cameraDataDidSync),
+            name: .cameraDataDidSync,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(cameraSyncDidFail(_:)),
+            name: .cameraSyncDidFail,
+            object: nil
+        )
         reloadSavedCameras()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     private func buildInterface() {
@@ -85,7 +108,7 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         summaryLabel.font = .preferredFont(forTextStyle: .subheadline)
         summaryLabel.textColor = .secondaryLabel
         summaryLabel.numberOfLines = 2
-        summaryLabel.text = "支持网络接口 JSON 和本地数据库导出 JSON。请先解析预览，再导入数据库。"
+        summaryLabel.text = "本地导入仅用于备份恢复，不会上传云端。正式数据请在管理后台维护。"
 
         let inputTitle = sectionTitle("导入摄像头数据")
         let savedTitle = sectionTitle("本地数据库")
@@ -228,23 +251,31 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
     }
 
     @objc private func clearAll() {
-        guard totalCameraCount > 0 else { return }
-        let alert = UIAlertController(
-            title: "清空摄像头数据？",
-            message: "本地保存的 \(totalCameraCount) 条记录将被删除。",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "清空", style: .destructive) { [weak self] _ in
-            do {
-                try self?.database.deleteAll()
-                self?.reloadSavedCameras()
-                self?.summaryLabel.text = "已清空本地摄像头数据。"
-            } catch {
-                self?.showMessage(title: "清空失败", message: error.localizedDescription)
+        showAdminMaintenanceMessage()
+    }
+
+    @objc private func syncCloudData() {
+        guard CameraSyncCoordinator.shared.isConfigured else {
+            showMessage(
+                title: "尚未配置云端 API",
+                message: "请在 Info.plist 的 CameraAPIBaseURL 中填入 Vercel API 地址。"
+            )
+            return
+        }
+        setLoading(true)
+        summaryLabel.text = "正在同步云端摄像头数据..."
+        CameraSyncCoordinator.shared.syncIfConfigured { [weak self] result in
+            guard let self else { return }
+            self.setLoading(false)
+            switch result {
+            case .success:
+                self.summaryLabel.text = "云端同步完成，已刷新本地缓存。"
+                self.reloadSavedCameras()
+            case .failure(let error):
+                self.summaryLabel.text = "云端同步失败，继续使用本地缓存。"
+                self.showMessage(title: "同步失败", message: error.localizedDescription)
             }
-        })
-        present(alert, animated: true)
+        }
     }
 
     @objc private func exportDatabaseToClipboard() {
@@ -368,6 +399,34 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         present(alert, animated: true)
     }
 
+    private func showAdminMaintenanceMessage() {
+        let alert = UIAlertController(
+            title: "请在管理后台修改",
+            message: "摄像头是云端主数据。删除、废弃、纠偏和批量导入请在管理后台完成，iOS 会在下次同步时更新。",
+            preferredStyle: .alert
+        )
+        if let value = Bundle.main.object(forInfoDictionaryKey: "CameraAdminURL") as? String {
+            let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedValue.isEmpty, let url = URL(string: trimmedValue) {
+                alert.addAction(UIAlertAction(title: "打开管理后台", style: .default) { _ in
+                    UIApplication.shared.open(url)
+                })
+            }
+        }
+        alert.addAction(UIAlertAction(title: "知道了", style: .cancel))
+        present(alert, animated: true)
+    }
+
+    @objc private func cameraDataDidSync() {
+        reloadSavedCameras()
+        summaryLabel.text = "云端同步完成，已刷新本地缓存。"
+    }
+
+    @objc private func cameraSyncDidFail(_ notification: Notification) {
+        guard let error = notification.object as? Error else { return }
+        summaryLabel.text = "云端同步失败，继续使用本地缓存：\(error.localizedDescription)"
+    }
+
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
         reloadSavedCameras()
     }
@@ -433,15 +492,6 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         forRowAt indexPath: IndexPath
     ) {
         guard editingStyle == .delete else { return }
-        let camera = savedCameras[indexPath.row]
-        do {
-            try database.delete(sourceID: camera.sourceID)
-            savedCameras.remove(at: indexPath.row)
-            totalCameraCount = max(0, totalCameraCount - 1)
-            tableView.deleteRows(at: [indexPath], with: .automatic)
-            updateCountLabel()
-        } catch {
-            showMessage(title: "删除失败", message: error.localizedDescription)
-        }
+        showAdminMaintenanceMessage()
     }
 }

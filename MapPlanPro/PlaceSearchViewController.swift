@@ -3,7 +3,6 @@ import UIKit
 
 final class PlaceSearchViewController: UIViewController, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate {
     private let placeSearchService: PlaceSearchService = AMapPlaceSearchService()
-    private let cameraDatabase = CameraDatabase.shared
     private let currentLocation: CLLocation?
     private let onSelect: (PlaceSearchResult) -> Void
 
@@ -42,7 +41,7 @@ final class PlaceSearchViewController: UIViewController, UITextFieldDelegate, UI
             action: #selector(close)
         )
         navigationItem.leftBarButtonItem?.accessibilityLabel = "关闭"
-        history = Self.loadHistory()
+        history = Self.loadHistory().filter { !$0.id.hasPrefix("camera:") }
         buildView()
     }
 
@@ -67,7 +66,7 @@ final class PlaceSearchViewController: UIViewController, UITextFieldDelegate, UI
         searchIcon.contentMode = .scaleAspectFit
 
         searchField = UITextField()
-        searchField.placeholder = "搜索地点、道路或摄像头"
+        searchField.placeholder = "搜索地点、道路或地址"
         searchField.borderStyle = .none
         searchField.clearButtonMode = .whileEditing
         searchField.returnKeyType = .search
@@ -231,30 +230,9 @@ final class PlaceSearchViewController: UIViewController, UITextFieldDelegate, UI
             return
         }
 
-        sourceLabel.text = "正在查询本地摄像头数据"
+        sourceLabel.text = "正在搜索高德 POI"
         let workItem = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let localResults = (try? self.cameraDatabase.fetchAll(nameContains: keyword))?
-                .filter { !$0.isDiscarded }
-                .map { camera in
-                    PlaceSearchResult(
-                        id: "camera:\(camera.sourceID)",
-                        name: camera.displayName,
-                        address: "本地摄像头 · \(camera.coordinateText)",
-                        coordinate: camera.coordinate
-                    )
-                } ?? []
-
-            if !localResults.isEmpty {
-                DispatchQueue.main.async {
-                    guard self.searchGeneration == generation else { return }
-                    self.searchResults = localResults
-                    self.sourceLabel.text = "本地摄像头数据"
-                    self.tableView.reloadData()
-                }
-                return
-            }
-
             self.placeSearchService.search(keyword: keyword, city: "全国") { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self, self.searchGeneration == generation else { return }

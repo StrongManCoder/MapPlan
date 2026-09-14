@@ -14,6 +14,8 @@ Pods/
 # Swift Package Manager
 .build/
 .swiftpm/
+admin/node_modules/
+admin/.next/
 
 # Local secrets
 Config/Secrets.xcconfig

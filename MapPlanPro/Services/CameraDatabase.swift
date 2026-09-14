@@ -14,7 +14,7 @@ final class CameraDatabase {
     private let cameraColumns = """
         source_id, external_id, name, longitude, latitude,
         direction, type, data_source, use_status, zone, permit_zone,
-        district, confidence, pano_id, has_pano, created_at
+        district, confidence, pano_id, has_pano, created_at, updated_at
     """
 
     private init() {
@@ -49,7 +49,8 @@ final class CameraDatabase {
                     pano_id TEXT,
                     has_pano INTEGER NOT NULL DEFAULT 0,
                     created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL DEFAULT 0
+                    updated_at REAL NOT NULL DEFAULT 0,
+                    deleted_at REAL
                 )
             """)
             let columns = try database.columns(in: "camera_positions")
@@ -68,6 +69,17 @@ final class CameraDatabase {
                     WHERE updated_at = 0
                 """)
             }
+            if !columns.contains(where: { $0.name == "deleted_at" }) {
+                try database.execute(sql: """
+                    ALTER TABLE camera_positions ADD COLUMN deleted_at REAL
+                """)
+            }
+            try database.execute(sql: """
+                CREATE TABLE IF NOT EXISTS camera_sync_metadata (
+                    key TEXT PRIMARY KEY NOT NULL,
+                    value TEXT
+                )
+            """)
             try database.execute(sql: """
                 CREATE INDEX IF NOT EXISTS idx_camera_positions_coordinate
                 ON camera_positions(latitude, longitude)
@@ -101,8 +113,8 @@ final class CameraDatabase {
                         INSERT INTO camera_positions (
                             source_id, external_id, name, longitude, latitude,
                             direction, type, data_source, use_status, zone, permit_zone,
-                            district, confidence, pano_id, has_pano, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            district, confidence, pano_id, has_pano, created_at, updated_at, deleted_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     arguments: [
                         camera.sourceID,
@@ -121,7 +133,8 @@ final class CameraDatabase {
                         camera.panoID,
                         camera.hasPano ? 1 : 0,
                         camera.createdAt.timeIntervalSince1970,
-                        camera.createdAt.timeIntervalSince1970
+                        camera.updatedAt.timeIntervalSince1970,
+                        nil
                     ]
                 )
                 insertedCount += 1
@@ -142,8 +155,8 @@ final class CameraDatabase {
                     INSERT INTO camera_positions (
                         source_id, external_id, name, longitude, latitude,
                         direction, type, data_source, use_status, zone, permit_zone,
-                        district, confidence, pano_id, has_pano, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        district, confidence, pano_id, has_pano, created_at, updated_at, deleted_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 arguments: [
                     camera.sourceID,
@@ -162,7 +175,8 @@ final class CameraDatabase {
                     camera.panoID,
                     camera.hasPano ? 1 : 0,
                     camera.createdAt.timeIntervalSince1970,
-                    camera.createdAt.timeIntervalSince1970
+                    camera.updatedAt.timeIntervalSince1970,
+                    nil
                 ]
             )
         }
@@ -177,6 +191,7 @@ final class CameraDatabase {
                     sql: """
                         SELECT \(cameraColumns)
                         FROM camera_positions
+                        WHERE deleted_at IS NULL
                         ORDER BY updated_at DESC, name COLLATE NOCASE ASC
                     """
                 ).map(makeCamera(from:))
@@ -187,7 +202,8 @@ final class CameraDatabase {
                 sql: """
                     SELECT \(cameraColumns)
                     FROM camera_positions
-                    WHERE name LIKE ?
+                    WHERE deleted_at IS NULL
+                      AND name LIKE ?
                     ORDER BY updated_at DESC, name COLLATE NOCASE ASC
                 """,
                 arguments: ["%\(keyword)%"]
@@ -241,6 +257,7 @@ final class CameraDatabase {
                     FROM camera_positions
                     WHERE latitude BETWEEN ? AND ?
                       AND longitude BETWEEN ? AND ?
+                      AND deleted_at IS NULL
                       \(discardedCondition)
                     \(orderClause)
                     \(limitClause)
@@ -284,7 +301,109 @@ final class CameraDatabase {
 
     func count() throws -> Int {
         try databaseQueue.read { database in
-            try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM camera_positions") ?? 0
+            try Int.fetchOne(
+                database,
+                sql: "SELECT COUNT(*) FROM camera_positions WHERE deleted_at IS NULL"
+            ) ?? 0
+        }
+    }
+
+    func upsertRemoteCameras(_ cameras: [CameraPosition]) throws {
+        guard !cameras.isEmpty else { return }
+        try databaseQueue.write { database in
+            for camera in cameras {
+                try database.execute(
+                    sql: """
+                        INSERT INTO camera_positions (
+                            source_id, external_id, name, longitude, latitude,
+                            direction, type, data_source, use_status, zone, permit_zone,
+                            district, confidence, pano_id, has_pano, created_at, updated_at, deleted_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+                        ON CONFLICT(source_id) DO UPDATE SET
+                            external_id = excluded.external_id,
+                            name = excluded.name,
+                            longitude = excluded.longitude,
+                            latitude = excluded.latitude,
+                            direction = excluded.direction,
+                            type = excluded.type,
+                            data_source = excluded.data_source,
+                            use_status = excluded.use_status,
+                            zone = excluded.zone,
+                            permit_zone = excluded.permit_zone,
+                            district = excluded.district,
+                            confidence = excluded.confidence,
+                            pano_id = excluded.pano_id,
+                            has_pano = excluded.has_pano,
+                            created_at = excluded.created_at,
+                            updated_at = excluded.updated_at,
+                            deleted_at = NULL
+                    """,
+                    arguments: remoteArguments(for: camera)
+                )
+            }
+        }
+    }
+
+    func removeRemoteCameras(sourceIDs: [String]) throws {
+        guard !sourceIDs.isEmpty else { return }
+        try databaseQueue.write { database in
+            for sourceID in sourceIDs {
+                try database.execute(
+                    sql: """
+                        UPDATE camera_positions
+                        SET deleted_at = ?, updated_at = ?
+                        WHERE source_id = ?
+                    """,
+                    arguments: [Date().timeIntervalSince1970, Date().timeIntervalSince1970, sourceID]
+                )
+            }
+        }
+    }
+
+    func replaceWithRemoteSnapshot(_ cameras: [CameraPosition]) throws {
+        try databaseQueue.write { database in
+            try database.inTransaction {
+                try database.execute(sql: "DELETE FROM camera_positions")
+                for camera in cameras {
+                    try database.execute(
+                        sql: """
+                            INSERT INTO camera_positions (
+                                source_id, external_id, name, longitude, latitude,
+                                direction, type, data_source, use_status, zone, permit_zone,
+                                district, confidence, pano_id, has_pano, created_at, updated_at, deleted_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+                        """,
+                        arguments: remoteArguments(for: camera)
+                    )
+                }
+                return .commit
+            }
+        }
+    }
+
+    func remoteSyncDate() throws -> Date? {
+        try databaseQueue.read { database in
+            guard let value = try String.fetchOne(
+                database,
+                sql: "SELECT value FROM camera_sync_metadata WHERE key = ?",
+                arguments: ["last_remote_sync"]
+            ) else {
+                return nil
+            }
+            return Date(timeIntervalSince1970: Double(value) ?? 0)
+        }
+    }
+
+    func setRemoteSyncDate(_ date: Date) throws {
+        try databaseQueue.write { database in
+            try database.execute(
+                sql: """
+                    INSERT INTO camera_sync_metadata (key, value)
+                    VALUES (?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                arguments: ["last_remote_sync", String(date.timeIntervalSince1970)]
+            )
         }
     }
 
@@ -305,7 +424,31 @@ final class CameraDatabase {
             confidence: row["confidence"],
             panoID: row["pano_id"],
             hasPano: (row["has_pano"] as Int) == 1,
-            createdAt: Date(timeIntervalSince1970: row["created_at"])
+            createdAt: Date(timeIntervalSince1970: row["created_at"]),
+            updatedAt: Date(timeIntervalSince1970: row["updated_at"])
         )
+    }
+
+    private func remoteArguments(for camera: CameraPosition) -> StatementArguments {
+        let values: [(any DatabaseValueConvertible)?] = [
+            camera.sourceID,
+            camera.externalID,
+            camera.name,
+            camera.longitude,
+            camera.latitude,
+            camera.direction,
+            camera.type,
+            camera.dataSource,
+            camera.useStatus,
+            camera.zone,
+            camera.permitZone,
+            camera.district,
+            camera.confidence,
+            camera.panoID,
+            camera.hasPano ? 1 : 0,
+            camera.createdAt.timeIntervalSince1970,
+            camera.updatedAt.timeIntervalSince1970
+        ]
+        return StatementArguments(values)
     }
 }

@@ -74,8 +74,6 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     private var locationButton: UIButton!
     private var cameraToggleButton: UIButton!
     private var settingsButton: UIButton!
-    private var debugLogPanel: UIView!
-    private var debugLogLabel: UILabel!
     private var bottomPanel: UIView!
     private var activityIndicator: UIActivityIndicatorView!
     private var navigateButton: UIButton!
@@ -102,6 +100,8 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     private var cameraRouteMatchToleranceMeters: CLLocationDistance {
         NavigationSettings.activeAvoidanceRadiusMeters
     }
+    private let cameraDisplayZoomThreshold: Double = 12.5
+    private let maximumCameraAnnotationsAtLowZoom = 500
     private var activePlaceField: PlaceField = .origin
     private var searchResults: [PlaceSearchResult] = []
     private var searchState: SearchState = .hidden
@@ -118,27 +118,40 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         view.backgroundColor = .systemBackground
         buildMap()
         buildSearchPanel()
-        buildDebugLogControl()
         buildControls()
         buildLocationButton()
         buildCameraToggleButton()
         buildSettingsButton()
         setInitialRegion()
-        updateDebugLog()
         configureLocationManager()
         reloadCameraAnnotations()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(cameraDataDidSync),
+            name: .cameraDataDidSync,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(cameraSyncDidFail(_:)),
+            name: .cameraSyncDidFail,
+            object: nil
+        )
+        CameraSyncCoordinator.shared.syncIfConfigured()
     }
 
     deinit {
         routePlanningTimeoutWorkItem?.cancel()
         routeService.cancel()
         cameraReloadWorkItem?.cancel()
+        NotificationCenter.default.removeObserver(self)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(false, animated: animated)
         reloadCameraAnnotations()
+        CameraSyncCoordinator.shared.syncIfConfigured()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -442,64 +455,6 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         }
     }
 
-    private func buildDebugLogControl() {
-        debugLogPanel = UIView()
-        debugLogPanel.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.9)
-        debugLogPanel.layer.cornerRadius = 8
-        debugLogPanel.layer.borderWidth = 1
-        debugLogPanel.layer.borderColor = UIColor.separator.withAlphaComponent(0.35).cgColor
-        debugLogPanel.layer.shadowColor = UIColor.black.cgColor
-        debugLogPanel.layer.shadowOpacity = 0.14
-        debugLogPanel.layer.shadowRadius = 6
-        debugLogPanel.layer.shadowOffset = CGSize(width: 0, height: 2)
-        debugLogPanel.isUserInteractionEnabled = false
-        debugLogPanel.isAccessibilityElement = true
-        debugLogPanel.accessibilityLabel = "调试日志"
-        view.addSubview(debugLogPanel)
-        debugLogPanel.snp.makeConstraints { make in
-            make.top.equalTo(searchPanel.snp.bottom).offset(8)
-            make.leading.equalToSuperview().inset(12)
-        }
-
-        debugLogLabel = UILabel()
-        debugLogLabel.textColor = .secondaryLabel
-        debugLogLabel.numberOfLines = 0
-        debugLogLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
-            for: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        )
-        debugLogLabel.adjustsFontForContentSizeCategory = true
-        debugLogPanel.addSubview(debugLogLabel)
-        debugLogLabel.snp.makeConstraints { make in
-            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 7, left: 9, bottom: 7, right: 9))
-        }
-    }
-
-    private func updateDebugLog() {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in
-                self?.updateDebugLog()
-            }
-            return
-        }
-
-        let zoomLevel = mapView?.zoomLevel ?? 0
-        let cameraCount = mapView?.annotations.reduce(into: 0) { count, annotation in
-            if annotation is CameraMapAnnotation {
-                count += 1
-            }
-        } ?? 0
-        debugLogLabel?.text = String(
-            format: "调试日志\n地图层级: %.2f\n摄像头 Pin: %d",
-            zoomLevel,
-            cameraCount
-        )
-        debugLogPanel?.accessibilityValue = String(
-            format: "地图层级 %.2f，摄像头 Pin %d 个",
-            zoomLevel,
-            cameraCount
-        )
-    }
-
     private enum PlaceMarkerStyle {
         case circle
         case square
@@ -736,6 +691,9 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         cameraReloadWorkItem?.cancel()
         cameraReloadGeneration += 1
         let generation = cameraReloadGeneration
+        let cameraQueryLimit = mapView.zoomLevel < cameraDisplayZoomThreshold
+            ? maximumCameraAnnotationsAtLowZoom
+            : nil
         let queryLatitudeDelta = min(abs(bounds.latitudeDelta) * 1.25, 80)
         let queryLongitudeDelta = min(abs(bounds.longitudeDelta) * 1.25, 180)
         let workItem = DispatchWorkItem { [weak self] in
@@ -746,7 +704,8 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
                     longitude: bounds.center.longitude,
                     latitudeDelta: queryLatitudeDelta,
                     longitudeDelta: queryLongitudeDelta,
-                    includeDiscarded: true
+                    includeDiscarded: true,
+                    limit: cameraQueryLimit
                 )
                 DispatchQueue.main.async {
                     guard self.cameraReloadGeneration == generation, self.showsCameras else {
@@ -827,7 +786,6 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         if !annotationsToInsert.isEmpty {
             mapView.addAnnotations(annotationsToInsert)
         }
-        updateDebugLog()
     }
 
     private func removeAllCameraAnnotations() {
@@ -839,7 +797,6 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         }
         cameraAnnotations.removeAll()
         cameraAnnotationsByID.removeAll()
-        updateDebugLog()
     }
 
     private func cameraVisibleCoordinateBounds() -> (
@@ -893,7 +850,6 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
             mapView.rotationDegree = 0
             mapView.cameraDegree = 0
         }
-        updateDebugLog()
         reloadCameraAnnotations()
     }
 
@@ -1999,22 +1955,8 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     }
 
     private func confirmDiscardCamera(_ camera: CameraPosition) {
-        let alert = UIAlertController(
-            title: "设置为废弃？",
-            message: "该摄像头会从地图显示和自动避让检测中排除，但仍会保留在本地数据列表中。",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "确认废弃", style: .destructive) { [weak self] _ in
-            do {
-                try CameraDatabase.shared.markDiscarded(sourceID: camera.sourceID)
-                self?.reloadCameraAnnotations()
-                self?.statusLabel.text = "摄像头已设置为废弃，并已更新本地数据时间"
-            } catch {
-                self?.showMessage(title: "设置失败", message: error.localizedDescription)
-            }
-        })
-        present(alert, animated: true)
+        _ = camera
+        showAdminMaintenanceMessage()
     }
 
     private func cameraPosition(
@@ -2044,13 +1986,38 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     }
 
     private func openManualCameraCorrection(_ camera: CameraPosition) {
-        let controller = ManualCameraCorrectionViewController(camera: camera) { [weak self] _ in
-            self?.reloadCameraAnnotations()
-            self?.statusLabel.text = "手动纠偏摄像头已保存"
-        }
+        let controller = ManualCameraCorrectionViewController(camera: camera)
         let navigationController = UINavigationController(rootViewController: controller)
         navigationController.modalPresentationStyle = .pageSheet
         present(navigationController, animated: true)
+    }
+
+    @objc private func cameraDataDidSync() {
+        reloadCameraAnnotations()
+        statusLabel.text = "云端摄像头数据已同步"
+    }
+
+    @objc private func cameraSyncDidFail(_ notification: Notification) {
+        guard let error = notification.object as? Error else { return }
+        statusLabel.text = "云端同步失败，继续使用本地缓存：\(error.localizedDescription)"
+    }
+
+    private func showAdminMaintenanceMessage() {
+        let alert = UIAlertController(
+            title: "请在管理后台修改",
+            message: "摄像头是云端主数据。废弃、纠偏、删除和批量导入请在管理后台完成，iOS 会在下次同步时更新。",
+            preferredStyle: .alert
+        )
+        if let value = Bundle.main.object(forInfoDictionaryKey: "CameraAdminURL") as? String {
+            let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedValue.isEmpty, let url = URL(string: trimmedValue) {
+                alert.addAction(UIAlertAction(title: "打开管理后台", style: .default) { _ in
+                    UIApplication.shared.open(url)
+                })
+            }
+        }
+        alert.addAction(UIAlertAction(title: "知道了", style: .cancel))
+        present(alert, animated: true)
     }
 
     private func addCameraToAvoidPoints(camera: CameraPosition) {

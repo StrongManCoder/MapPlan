@@ -73,7 +73,7 @@ final class SettingsViewController: UITableViewController {
         case .data:
             let cell = UITableViewCell(style: .value1, reuseIdentifier: "settings-cell")
             cell.textLabel?.text = "摄像头数据导入/导出"
-            cell.detailTextLabel?.text = "网络数据、本地备份和管理"
+            cell.detailTextLabel?.text = "云端同步、本地备份和管理后台"
             cell.imageView?.image = UIImage(systemName: "camera.viewfinder")
             cell.accessoryType = .disclosureIndicator
             return cell
