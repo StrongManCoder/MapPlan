@@ -74,7 +74,9 @@ export async function GET(request: NextRequest) {
     const rows: CameraRecord[] = (data ?? []).map((row) =>
       normalizeCameraRow(row as Record<string, unknown>)
     );
-    const hasMore = rows.length === limit;
+    const hasMore = count === null
+      ? rows.length === limit
+      : offset + rows.length < count;
     const response: CameraListResponse = {
       data: rows,
       count: count ?? undefined,

@@ -4,7 +4,7 @@ import { getAuthenticatedAdmin } from "@/lib/admin";
 import { normalizeImportPayload } from "@/lib/camera-utils";
 import { errorResponse } from "@/lib/http";
 
-const batchSize = 500;
+const batchSize = 100;
 
 export async function POST(request: NextRequest) {
   const admin = await getAuthenticatedAdmin();

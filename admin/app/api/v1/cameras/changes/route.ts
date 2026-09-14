@@ -16,9 +16,9 @@ export async function GET(request: NextRequest) {
     const offset = parseOffset(searchParams.get("cursor"));
     const snapshot = searchParams.get("snapshot") ?? new Date().toISOString();
     const client = createSupabaseServiceClient();
-    const { data, error } = await client
+    const { data, error, count } = await client
       .from("camera_positions")
-      .select("*")
+      .select("*", { count: "exact" })
       .gt("updated_at", since)
       .lte("updated_at", snapshot)
       .order("updated_at", { ascending: true })
@@ -37,7 +37,9 @@ export async function GET(request: NextRequest) {
     const deletedSourceIds = rows
       .filter((row) => row.deleted_at)
       .map((row) => row.source_id);
-    const hasMore = rows.length === limit;
+    const hasMore = count === null
+      ? rows.length === limit
+      : offset + rows.length < count;
     const response: CameraListResponse = {
       data: changed,
       deleted_source_ids: deletedSourceIds,

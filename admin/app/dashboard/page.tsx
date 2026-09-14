@@ -123,17 +123,38 @@ export default function DashboardPage() {
   async function loadCameras(showSpinner = true) {
     if (showSpinner) setIsLoading(true);
     try {
-      const response = await fetch(
-        "/api/v1/cameras?limit=2000&status=all&include_deleted=1",
-        { cache: "no-store" }
-      );
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      if (!response.ok) throw new Error(await readError(response, "读取摄像头失败。"));
-      const result = (await response.json()) as CameraListResponse;
-      setCameras(result.data);
+      const loaded: CameraRecord[] = [];
+      let cursor: string | null = null;
+      let snapshot: string | null = null;
+      let pageCount = 0;
+
+      do {
+        const params = new URLSearchParams({
+          limit: "500",
+          status: "all",
+          include_deleted: "1"
+        });
+        if (cursor) params.set("cursor", cursor);
+        if (snapshot) params.set("snapshot", snapshot);
+
+        const response = await fetch(`/api/v1/cameras?${params.toString()}`, {
+          cache: "no-store"
+        });
+        if (response.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (!response.ok) throw new Error(await readError(response, "读取摄像头失败。"));
+
+        const result = (await response.json()) as CameraListResponse;
+        loaded.push(...result.data);
+        snapshot ??= result.snapshot_at ?? null;
+        cursor = result.has_more ? result.next_cursor : null;
+        pageCount += 1;
+        if (pageCount > 100) throw new Error("摄像头数据分页异常，请稍后重试。");
+      } while (cursor);
+
+      setCameras(loaded);
       setLastLoadedAt(new Date().toISOString());
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "读取摄像头失败。" });
