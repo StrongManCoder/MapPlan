@@ -82,6 +82,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     private var destination: CLLocationCoordinate2D?
     private var currentLocation: CLLocation?
     private var originUsesCurrentLocation = true
+    private var isOriginFixedForRoute = false
     private var hasCenteredOnCurrentLocation = false
     private var avoidPoints: [AvoidPoint] = []
     private var avoidCircles: [MACircle] = []
@@ -90,6 +91,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     private weak var currentLocationAnnotationView: HeadingUserLocationView?
     private var showsCameras = true
     private var routePolyline: MAPolyline?
+    private var routeArrowPolyline: MAPolyline?
     private var routePath: DrivingPath?
     private var plannedOrigin: CLLocationCoordinate2D?
     private var plannedDestination: CLLocationCoordinate2D?
@@ -625,6 +627,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         let controller = AvoidPointsViewController(avoidPoints: avoidPoints)
         controller.onPointsChanged = { [weak self] points in
             guard let self else { return }
+            self.isOriginFixedForRoute = false
             self.invalidateRoutePlanning()
             self.avoidPoints = points
             self.redrawAvoidanceOverlays()
@@ -653,6 +656,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         let controller = SettingsViewController(style: .insetGrouped)
         controller.onSafetySettingsChanged = { [weak self] in
             guard let self else { return }
+            self.isOriginFixedForRoute = false
             self.invalidateRoutePlanning()
             let didUpdatePoints = applyAutomaticAvoidanceRadius()
             if didUpdatePoints {
@@ -1005,6 +1009,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
 
     @objc private func planRoute() {
         invalidateRoutePlanning()
+        isOriginFixedForRoute = false
         let generation = routePlanningGeneration
         clearRouteOverlay()
         summaryLabel.text = "距离 --    耗时 --    收费 --"
@@ -1014,6 +1019,9 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
             return
         }
 
+        // Freeze the coordinate used by this plan while the route and any
+        // automatic camera-avoidance retries are being calculated.
+        isOriginFixedForRoute = true
         let deadline = Date().addingTimeInterval(maximumRoutePlanningDuration)
         scheduleRoutePlanningTimeout(for: generation, deadline: deadline)
         requestRoutePlanning(
@@ -1032,6 +1040,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         navigateButton.isHidden = true
 
         guard let origin, let destination else {
+            isOriginFixedForRoute = false
             finishRoutePlanning(generation)
             showMessage(title: "还缺少位置", message: "请先分别设置起点和终点。")
             return
@@ -1058,6 +1067,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
             distance(from: destination, to: $0.coordinate) <= $0.radiusMeters
         }
         if !conflicts.isEmpty {
+            isOriginFixedForRoute = false
             finishRoutePlanning(generation)
             showMessage(
                 title: "位置落入避让区",
@@ -1128,6 +1138,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         guard isCurrentRoutePlanning(generation) else { return }
         guard !cameras.isEmpty else {
             guard render(route: route, origin: origin, destination: destination) else {
+                isOriginFixedForRoute = false
                 finishRoutePlanning(generation)
                 return
             }
@@ -1329,6 +1340,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     @objc private func clearAll() {
         invalidateRoutePlanning()
         cancelPlaceSearch()
+        isOriginFixedForRoute = false
         originUsesCurrentLocation = true
         origin = currentLocation.map { amapCoordinate(from: $0.coordinate) }
         originSearchField.text = "我所在的位置"
@@ -1390,6 +1402,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         message: String
     ) {
         guard isCurrentRoutePlanning(generation) else { return }
+        isOriginFixedForRoute = false
         finishRoutePlanning(generation)
         navigateButton.isHidden = true
         statusLabel.text = message
@@ -1442,11 +1455,20 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
             return false
         }
 
+        guard let arrowPolyline = MAPolyline(
+            coordinates: &coordinates,
+            count: UInt(coordinates.count)
+        ) else {
+            statusLabel.text = "路线方向没有可绘制的坐标"
+            return false
+        }
+
         routePath = route.path
         plannedOrigin = origin
         plannedDestination = destination
         routePolyline = polyline
-        mapView.add(polyline)
+        routeArrowPolyline = arrowPolyline
+        mapView.addOverlays([polyline, arrowPolyline])
         mapView.showOverlays(
             [polyline],
             edgePadding: UIEdgeInsets(top: 210, left: 30, bottom: 230, right: 30),
@@ -1484,6 +1506,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     }
 
     private func resetAvoidancePointsForEndpointChange() {
+        isOriginFixedForRoute = false
         invalidateRoutePlanning()
         avoidPoints.removeAll()
         redrawAvoidanceOverlays()
@@ -1496,7 +1519,11 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         if let routePolyline {
             mapView.remove(routePolyline)
         }
+        if let routeArrowPolyline {
+            mapView.remove(routeArrowPolyline)
+        }
         routePolyline = nil
+        routeArrowPolyline = nil
         routePath = nil
         plannedOrigin = nil
         plannedDestination = nil
@@ -1633,8 +1660,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     @objc private func centerOnCurrentLocation() {
         if let mapCoordinate = mapView.userLocation?.location?.coordinate {
             centerMap(on: mapCoordinate)
-            if originUsesCurrentLocation {
-                invalidateRouteIfCurrentOriginMoves(to: mapCoordinate)
+            if originUsesCurrentLocation && !isOriginFixedForRoute {
                 origin = mapCoordinate
                 addAnnotation(coordinate: mapCoordinate, title: "起点")
             }
@@ -1657,9 +1683,8 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         }
 
         centerMap(on: amapCoordinate(from: currentLocation.coordinate))
-        if originUsesCurrentLocation {
+        if originUsesCurrentLocation && !isOriginFixedForRoute {
             let mapCoordinate = amapCoordinate(from: currentLocation.coordinate)
-            invalidateRouteIfCurrentOriginMoves(to: mapCoordinate)
             origin = mapCoordinate
             addAnnotation(coordinate: origin!, title: "起点")
         }
@@ -1671,8 +1696,7 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         currentLocation = location
         let mapCoordinate = amapCoordinate(from: location.coordinate)
 
-        if originUsesCurrentLocation {
-            invalidateRouteIfCurrentOriginMoves(to: mapCoordinate)
+        if originUsesCurrentLocation && !isOriginFixedForRoute {
             origin = mapCoordinate
             originSearchField.text = "我所在的位置"
             originSearchField.textColor = .label
@@ -1700,22 +1724,6 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
     private func distance(from lhs: CLLocationCoordinate2D, to rhs: CLLocationCoordinate2D) -> CLLocationDistance {
         CLLocation(latitude: lhs.latitude, longitude: lhs.longitude)
             .distance(from: CLLocation(latitude: rhs.latitude, longitude: rhs.longitude))
-    }
-
-    private func invalidateRouteIfCurrentOriginMoves(to coordinate: CLLocationCoordinate2D) {
-        let didMoveOrigin = origin.map {
-            distance(from: $0, to: coordinate) > 3
-        } ?? true
-        guard didMoveOrigin, (routePath != nil || !planButton.isEnabled) else {
-            return
-        }
-
-        invalidateRoutePlanning()
-        clearRouteOverlay()
-        summaryLabel.text = "距离 --    耗时 --    收费 --"
-        if destination != nil {
-            statusLabel.text = "当前位置已更新，请重新规划路线"
-        }
     }
 
     private func formatDistance(_ meters: Int) -> String {
@@ -2069,10 +2077,45 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
         }
         if let overlay = overlay as? MAPolyline {
             let renderer = MAPolylineRenderer(overlay: overlay)
-            renderer?.strokeColor = AppTheme.Color.brand
-            renderer?.lineWidth = 6
+            renderer?.lineJoinType = kMALineJoinRound
+            renderer?.lineCapType = kMALineCapRound
+            if let routeArrowPolyline, overlay === routeArrowPolyline {
+                renderer?.lineWidth = 12
+                renderer?.strokeImage = Self.routeArrowTexture
+            } else {
+                renderer?.strokeColor = UIColor(
+                    red: 0.10,
+                    green: 0.62,
+                    blue: 1.00,
+                    alpha: 1
+                )
+                renderer?.lineWidth = 12
+            }
             return renderer
         }
         return nil
     }
+
+    private static let routeArrowTexture: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: 64, height: 64),
+            format: format
+        )
+        return renderer.image { _ in
+            let arrow = UIBezierPath()
+            arrow.move(to: CGPoint(x: 32, y: 13))
+            arrow.addLine(to: CGPoint(x: 51, y: 33))
+            arrow.addLine(to: CGPoint(x: 39, y: 33))
+            arrow.addLine(to: CGPoint(x: 39, y: 53))
+            arrow.addLine(to: CGPoint(x: 25, y: 53))
+            arrow.addLine(to: CGPoint(x: 25, y: 33))
+            arrow.addLine(to: CGPoint(x: 13, y: 33))
+            arrow.close()
+            UIColor.white.withAlphaComponent(0.94).setFill()
+            arrow.fill()
+        }
+    }()
 }
