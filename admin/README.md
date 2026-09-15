@@ -32,6 +32,8 @@ npm run import:cameras -- --file /absolute/path/cameras.json
 
 The importer accepts the existing `MapPlanPro.camera_database` envelope, a plain camera array, or an object with a `data` array. It is repeatable and upserts by `source_id`.
 
+You can also import from the console: the “导入 JSON” button on the dashboard opens `/dashboard/import`, a dedicated upload page that previews the file, runs the same import API, and shows a summary of the cloud data afterwards.
+
 ## Vercel
 
 Set the Vercel project root directory to `admin/`. Add the variables from `.env.example` to Preview and Production separately. Never expose `SUPABASE_SERVICE_ROLE_KEY` as a `NEXT_PUBLIC_*` variable.

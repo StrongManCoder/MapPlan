@@ -19,10 +19,11 @@ import {
   Upload,
   X
 } from "lucide-react";
-import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import type { CameraFormValues, CameraListResponse, CameraRecord, ImportResponse } from "@/lib/types";
+import type { CameraFormValues, CameraListResponse, CameraRecord } from "@/lib/types";
 
 const MapEditor = dynamic(() => import("@/components/MapEditor"), {
   ssr: false,
@@ -88,7 +89,6 @@ function nullableValue(value: string | null) {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [cameras, setCameras] = useState<CameraRecord[]>([]);
   const [selected, setSelected] = useState<CameraRecord | null>(null);
   const [form, setForm] = useState<CameraFormValues>(emptyForm);
@@ -255,32 +255,6 @@ export default function DashboardPage() {
     }
   }
 
-  async function importFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setIsSaving(true);
-    setNotice(null);
-    try {
-      const response = await fetch("/api/v1/admin/cameras/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ json: await file.text() })
-      });
-      if (!response.ok) throw new Error(await readError(response, "导入失败。"));
-      const result = (await response.json()) as ImportResponse;
-      await loadCameras(0, true, false);
-      setNotice({
-        kind: "success",
-        text: `导入完成：新增 ${result.inserted} 条，更新 ${result.updated} 条，重复 ${result.duplicate} 条，无效 ${result.invalid} 条，删除 ${result.deleted} 条。`
-      });
-    } catch (error) {
-      setNotice({ kind: "error", text: error instanceof Error ? error.message : "导入失败。" });
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
   async function exportData(format: "json" | "csv") {
     try {
       const response = await fetch(`/api/v1/admin/cameras/export?format=${format}`, { cache: "no-store" });
@@ -405,11 +379,10 @@ export default function DashboardPage() {
                 value={districtFilter}
                 onChange={(event) => setDistrictFilter(event.target.value)}
               />
-              <button className="button button-quiet import-button" type="button" onClick={() => fileInputRef.current?.click()}>
+              <Link className="button button-quiet import-button" href="/dashboard/import">
                 <Upload size={16} aria-hidden="true" />
                 导入 JSON
-              </button>
-              <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={importFile} hidden />
+              </Link>
             </div>
 
             <div className="list-summary">

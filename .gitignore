@@ -23,3 +23,4 @@ Config/Secrets.xcconfig
 .env
 .env.*
 !.env.example
+tsbuildinfo

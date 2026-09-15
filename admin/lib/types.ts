@@ -42,3 +42,16 @@ export type ImportResponse = {
   deleted: number;
   total: number;
 };
+
+export type CameraStatsResponse = {
+  total: number;
+  active: number;
+  normal: number;
+  discarded: number;
+  deleted: number;
+  ring6In: number;
+  ring6Outside: number;
+  hasPano: number;
+  byDistrict: Array<{ district: string; count: number }>;
+  lastUpdatedAt: string | null;
+};
