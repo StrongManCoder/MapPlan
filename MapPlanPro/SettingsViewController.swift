@@ -19,6 +19,7 @@ final class SettingsViewController: UITableViewController {
         super.viewDidLoad()
         title = "设置"
         view.backgroundColor = .systemGroupedBackground
+        AppTheme.applyNavigationBarStyle(to: navigationController?.navigationBar)
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .close,
             target: self,
@@ -63,6 +64,21 @@ final class SettingsViewController: UITableViewController {
 
     override func tableView(
         _ tableView: UITableView,
+        titleForFooterInSection section: Int
+    ) -> String? {
+        guard let section = Section(rawValue: section) else { return nil }
+        switch section {
+        case .data:
+            return "云端是摄像头主数据；本地导入仅用于备份恢复，正式修改请在管理后台完成。"
+        case .safety:
+            return "避让半径越大，绕行越远：普通模式更保守，冒险模式更贴近最短路线。半径取值 1–1000 米。"
+        case .navigation:
+            return "开启拆分途经点后，跳转高德导航会附带路线采样点，用于钉住规划走向。"
+        }
+    }
+
+    override func tableView(
+        _ tableView: UITableView,
         cellForRowAt indexPath: IndexPath
     ) -> UITableViewCell {
         guard let section = Section(rawValue: indexPath.section) else {
@@ -75,6 +91,7 @@ final class SettingsViewController: UITableViewController {
             cell.textLabel?.text = "摄像头数据导入/导出"
             cell.detailTextLabel?.text = "云端同步、本地备份和管理后台"
             cell.imageView?.image = UIImage(systemName: "camera.viewfinder")
+            cell.imageView?.tintColor = AppTheme.Color.warning
             cell.accessoryType = .disclosureIndicator
             return cell
 
@@ -86,6 +103,7 @@ final class SettingsViewController: UITableViewController {
                     items: AvoidanceSafetyMode.allCases.map(\.title)
                 )
                 safetyModeControl.selectedSegmentIndex = NavigationSettings.avoidanceSafetyMode.rawValue
+                safetyModeControl.selectedSegmentTintColor = AppTheme.Color.brand
                 safetyModeControl.addTarget(
                     self,
                     action: #selector(safetyModeChanged(_:)),
@@ -125,6 +143,7 @@ final class SettingsViewController: UITableViewController {
                 cell.textLabel?.text = "拆分途经点"
                 splitSwitch = UISwitch()
                 splitSwitch.isOn = NavigationSettings.splitRouteIntoWaypoints
+                splitSwitch.onTintColor = AppTheme.Color.brand
                 splitSwitch.addTarget(self, action: #selector(splitSwitchChanged(_:)), for: .valueChanged)
                 cell.accessoryView = splitSwitch
                 return cell
@@ -134,6 +153,7 @@ final class SettingsViewController: UITableViewController {
             cell.textLabel?.text = "途经点数量"
             waypointCountControl = UISegmentedControl(items: ["8 个", "15 个"])
             waypointCountControl.selectedSegmentIndex = NavigationSettings.waypointCount == 8 ? 0 : 1
+            waypointCountControl.selectedSegmentTintColor = AppTheme.Color.brand
             waypointCountControl.addTarget(self, action: #selector(waypointCountChanged(_:)), for: .valueChanged)
             waypointCountControl.isEnabled = NavigationSettings.splitRouteIntoWaypoints
             cell.accessoryView = waypointCountControl

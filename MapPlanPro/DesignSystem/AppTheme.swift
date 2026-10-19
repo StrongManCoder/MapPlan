@@ -54,6 +54,42 @@ enum AppTheme {
         static let panelPadding: CGFloat = 14
         static let spacing: CGFloat = 10
     }
+
+    static func makePanel() -> UIView {
+        let panel = UIView()
+        panel.backgroundColor = Color.panel
+        panel.layer.cornerRadius = Metrics.panelRadius
+        panel.layer.shadowColor = UIColor.black.cgColor
+        panel.layer.shadowOpacity = 0.14
+        panel.layer.shadowRadius = 10
+        panel.layer.shadowOffset = CGSize(width: 0, height: 2)
+        return panel
+    }
+
+    static func applyNavigationBarStyle(to navigationBar: UINavigationBar?) {
+        guard let navigationBar else { return }
+
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.backgroundColor = .systemBackground
+        appearance.shadowColor = .clear
+        appearance.titleTextAttributes = [
+            .foregroundColor: UIColor.label,
+            .font: UIFont.preferredFont(forTextStyle: .headline)
+        ]
+
+        navigationBar.standardAppearance = appearance
+        navigationBar.scrollEdgeAppearance = appearance
+        navigationBar.compactAppearance = appearance
+        navigationBar.prefersLargeTitles = false
+        navigationBar.tintColor = Color.brand
+    }
+
+    static func scaledBodyFont(weight: UIFont.Weight = .regular) -> UIFont {
+        UIFontMetrics(forTextStyle: .body).scaledFont(
+            for: UIFont.systemFont(ofSize: 15, weight: weight)
+        )
+    }
 }
 
 final class PressFeedbackButton: UIButton {

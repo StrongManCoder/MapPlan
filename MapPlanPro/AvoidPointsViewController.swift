@@ -42,6 +42,7 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
     private var addButton: UIButton!
     private var statusLabel: UILabel!
     private var pointsTableView: UITableView!
+    private var pointsTableHeightConstraint: NSLayoutConstraint!
     private var activityIndicator: UIActivityIndicatorView!
 
     private var pendingCoordinate: CLLocationCoordinate2D?
@@ -72,6 +73,7 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
         super.viewDidLoad()
         title = "避让点管理"
         view.backgroundColor = .systemBackground
+        AppTheme.applyNavigationBarStyle(to: navigationController?.navigationBar)
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .done,
             target: self,
@@ -97,6 +99,10 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
         mapView.showsScale = true
         mapView.isShowTraffic = true
         mapView.mapType = .standard
+        mapView.isRotateEnabled = false
+        mapView.isRotateCameraEnabled = false
+        mapView.rotationDegree = 0
+        mapView.cameraDegree = 0
         view.addSubview(mapView)
         mapView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -117,18 +123,37 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
             searchPanel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12)
         ])
 
+        let fieldContainer = UIView()
+        fieldContainer.backgroundColor = AppTheme.Color.secondarySurface
+        fieldContainer.layer.cornerRadius = AppTheme.Metrics.controlRadius
+        fieldContainer.translatesAutoresizingMaskIntoConstraints = false
+        searchPanel.addSubview(fieldContainer)
+
         searchField = UITextField()
         searchField.placeholder = "搜索避让地点，例如：人民广场"
-        searchField.borderStyle = .roundedRect
+        searchField.borderStyle = .none
+        searchField.backgroundColor = .clear
         searchField.clearButtonMode = .whileEditing
         searchField.returnKeyType = .search
         searchField.autocorrectionType = .no
         searchField.autocapitalizationType = .none
         searchField.delegate = self
         searchField.accessibilityIdentifier = "avoid-point-search"
+        searchField.accessibilityLabel = "搜索避让地点"
         searchField.addTarget(self, action: #selector(searchTextChanged(_:)), for: .editingChanged)
-        searchPanel.addSubview(searchField)
+        fieldContainer.addSubview(searchField)
         searchField.translatesAutoresizingMaskIntoConstraints = false
+
+        NSLayoutConstraint.activate([
+            fieldContainer.topAnchor.constraint(equalTo: searchPanel.topAnchor, constant: 12),
+            fieldContainer.leadingAnchor.constraint(equalTo: searchPanel.leadingAnchor, constant: 12),
+            fieldContainer.trailingAnchor.constraint(equalTo: searchPanel.trailingAnchor, constant: -12),
+            fieldContainer.heightAnchor.constraint(equalToConstant: AppTheme.Metrics.controlHeight),
+            searchField.leadingAnchor.constraint(equalTo: fieldContainer.leadingAnchor, constant: 12),
+            searchField.trailingAnchor.constraint(equalTo: fieldContainer.trailingAnchor, constant: -12),
+            searchField.topAnchor.constraint(equalTo: fieldContainer.topAnchor),
+            searchField.bottomAnchor.constraint(equalTo: fieldContainer.bottomAnchor)
+        ])
 
         searchSourceLabel = UILabel()
         searchSourceLabel.font = .preferredFont(forTextStyle: .caption1)
@@ -152,13 +177,9 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
         searchTableHeightConstraint = searchTableView.heightAnchor.constraint(equalToConstant: 0)
 
         NSLayoutConstraint.activate([
-            searchField.topAnchor.constraint(equalTo: searchPanel.topAnchor, constant: 12),
-            searchField.leadingAnchor.constraint(equalTo: searchPanel.leadingAnchor, constant: 12),
-            searchField.trailingAnchor.constraint(equalTo: searchPanel.trailingAnchor, constant: -12),
-            searchField.heightAnchor.constraint(equalToConstant: 44),
-            searchSourceLabel.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 4),
-            searchSourceLabel.leadingAnchor.constraint(equalTo: searchPanel.leadingAnchor, constant: 12),
-            searchSourceLabel.trailingAnchor.constraint(equalTo: searchPanel.trailingAnchor, constant: -12),
+            searchSourceLabel.topAnchor.constraint(equalTo: fieldContainer.bottomAnchor, constant: 6),
+            searchSourceLabel.leadingAnchor.constraint(equalTo: searchPanel.leadingAnchor, constant: 14),
+            searchSourceLabel.trailingAnchor.constraint(equalTo: searchPanel.trailingAnchor, constant: -14),
             searchSourceHeightConstraint,
             searchTableView.topAnchor.constraint(equalTo: searchSourceLabel.bottomAnchor, constant: 4),
             searchTableView.leadingAnchor.constraint(equalTo: searchPanel.leadingAnchor),
@@ -179,12 +200,14 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
         ])
 
         selectedPointLabel = makeLabel(text: "请搜索地点或点击地图选择避让点")
+        selectedPointLabel.font = AppTheme.scaledBodyFont(weight: .semibold)
         selectedPointLabel.textColor = .secondaryLabel
         selectedPointLabel.numberOfLines = 2
 
         let radiusTitle = makeLabel(text: "避让半径")
         radiusTitle.font = .preferredFont(forTextStyle: .subheadline)
         radiusTitle.textColor = .secondaryLabel
+        radiusTitle.adjustsFontForContentSizeCategory = true
         radiusTitle.setContentHuggingPriority(.required, for: .horizontal)
 
         radiusControl = UISegmentedControl(
@@ -195,19 +218,26 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
         radiusControl.selectedSegmentIndex = radiusOptions.firstIndex(
             of: NavigationSettings.activeAvoidanceRadiusMeters
         ) ?? 0
+        radiusControl.selectedSegmentTintColor = AppTheme.Color.warning
 
         let radiusRow = UIStackView(arrangedSubviews: [radiusTitle, radiusControl])
         radiusRow.axis = .horizontal
         radiusRow.spacing = 8
+        radiusControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         addButton = makeButton(title: "添加避让点", action: #selector(addAvoidPoint))
-        addButton.backgroundColor = .systemOrange
+        addButton.setImage(UIImage(systemName: "mappin.and.ellipse"), for: .normal)
+        addButton.backgroundColor = AppTheme.Color.warning
         addButton.setTitleColor(.white, for: .normal)
-        addButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        addButton.tintColor = .white
+        addButton.titleLabel?.font = .preferredFont(forTextStyle: .title3)
+        addButton.accessibilityLabel = "添加避让点"
+        addButton.heightAnchor.constraint(equalToConstant: AppTheme.Metrics.primaryControlHeight).isActive = true
 
         statusLabel = makeLabel(text: "")
         statusLabel.font = .preferredFont(forTextStyle: .subheadline)
         statusLabel.textColor = .secondaryLabel
+        statusLabel.adjustsFontForContentSizeCategory = true
 
         pointsTableView = UITableView(frame: .zero, style: .plain)
         pointsTableView.backgroundColor = .clear
@@ -215,7 +245,8 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
         pointsTableView.dataSource = self
         pointsTableView.delegate = self
         pointsTableView.tableFooterView = UIView()
-        pointsTableView.heightAnchor.constraint(equalToConstant: 156).isActive = true
+        pointsTableView.accessibilityLabel = "避让点列表"
+        pointsTableHeightConstraint = pointsTableView.heightAnchor.constraint(equalToConstant: 0)
 
         let stack = UIStackView(arrangedSubviews: [
             selectedPointLabel,
@@ -225,14 +256,15 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
             pointsTableView
         ])
         stack.axis = .vertical
-        stack.spacing = 8
+        stack.spacing = AppTheme.Metrics.spacing
         panel.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 12),
-            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -12),
-            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -12)
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: AppTheme.Metrics.panelPadding),
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: AppTheme.Metrics.panelPadding),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -AppTheme.Metrics.panelPadding),
+            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -AppTheme.Metrics.panelPadding),
+            pointsTableHeightConstraint
         ])
 
         activityIndicator = UIActivityIndicatorView(style: .medium)
@@ -246,27 +278,26 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
     }
 
     private func makePanel() -> UIView {
-        let panel = UIView()
-        panel.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.94)
-        panel.layer.cornerRadius = 10
-        panel.layer.shadowColor = UIColor.black.cgColor
-        panel.layer.shadowOpacity = 0.12
-        panel.layer.shadowRadius = 8
-        panel.layer.shadowOffset = CGSize(width: 0, height: 2)
+        let panel = AppTheme.makePanel()
+        panel.layer.masksToBounds = false
         return panel
     }
 
     private func makeLabel(text: String) -> UILabel {
         let label = UILabel()
         label.text = text
+        label.adjustsFontForContentSizeCategory = true
         return label
     }
 
     private func makeButton(title: String, action: Selector) -> UIButton {
-        let button = UIButton(type: .system)
+        let button = PressFeedbackButton(type: .system)
         button.setTitle(title, for: .normal)
         button.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-        button.layer.cornerRadius = 8
+        button.layer.cornerRadius = AppTheme.Metrics.controlRadius
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.imageView?.contentMode = .scaleAspectFit
+        button.accessibilityTraits = .button
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
     }
@@ -476,9 +507,16 @@ final class AvoidPointsViewController: UIViewController, MAMapViewDelegate, UITe
 
     private func refreshPointStatus() {
         let enabledCount = avoidPoints.filter(\.isEnabled).count
-        statusLabel.text = "已添加 \(enabledCount)/\(AvoidPoint.maximumCount) 个启用避让点，左滑列表项可删除"
+        statusLabel.text = enabledCount == 0
+            ? "已添加 0/\(AvoidPoint.maximumCount) 个启用避让点"
+            : "已添加 \(enabledCount)/\(AvoidPoint.maximumCount) 个启用避让点，左滑列表项可删除"
         addButton.isEnabled = enabledCount < AvoidPoint.maximumCount
         addButton.alpha = addButton.isEnabled ? 1 : 0.5
+
+        let visibleRowCount: CGFloat = avoidPoints.isEmpty ? 0 : min(CGFloat(avoidPoints.count), 3)
+        pointsTableHeightConstraint.constant = visibleRowCount == 0
+            ? 0
+            : visibleRowCount * pointsTableView.rowHeight + 8
     }
 
     private func redrawMap() {

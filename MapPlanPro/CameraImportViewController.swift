@@ -1,6 +1,6 @@
 import UIKit
 
-final class CameraImportViewController: UIViewController, UITextViewDelegate, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
+final class CameraImportViewController: UIViewController, UITextViewDelegate, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate {
     private let database = CameraDatabase.shared
     private let inputPlaceholder = "粘贴 JSON 数据到这里..."
 
@@ -8,7 +8,7 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
     private var previewButton: UIButton!
     private var importButton: UIButton!
     private var summaryLabel: UILabel!
-    private var databaseSearchBar: UISearchBar!
+    private var databaseSearchField: UITextField!
     private var countLabel: UILabel!
     private var tableView: UITableView!
     private var activityIndicator: UIActivityIndicatorView!
@@ -21,7 +21,8 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "摄像头数据导入/导出"
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .secondarySystemBackground
+        AppTheme.applyNavigationBarStyle(to: navigationController?.navigationBar)
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .close,
             target: self,
@@ -70,34 +71,41 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
     }
 
     private func buildInterface() {
+        view.backgroundColor = .secondarySystemBackground
+
         inputTextView = UITextView()
         inputTextView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        inputTextView.backgroundColor = .secondarySystemBackground
-        inputTextView.layer.cornerRadius = 10
+        inputTextView.backgroundColor = AppTheme.Color.secondarySurface
+        inputTextView.layer.cornerRadius = AppTheme.Metrics.controlRadius
         inputTextView.layer.borderColor = UIColor.separator.cgColor
         inputTextView.layer.borderWidth = 0.5
         inputTextView.autocorrectionType = .no
         inputTextView.autocapitalizationType = .none
         inputTextView.delegate = self
         inputTextView.accessibilityIdentifier = "camera-json-input"
+        inputTextView.accessibilityLabel = "摄像头 JSON 数据输入"
         inputTextView.text = inputPlaceholder
         inputTextView.textColor = .placeholderText
 
         let pasteButton = makeButton(title: "粘贴", action: #selector(pasteFromClipboard))
         pasteButton.setImage(UIImage(systemName: "doc.on.clipboard"), for: .normal)
         pasteButton.accessibilityLabel = "从剪贴板粘贴 JSON"
+        pasteButton.backgroundColor = AppTheme.Color.secondarySurface
+        pasteButton.setTitleColor(.secondaryLabel, for: .normal)
+        pasteButton.tintColor = .secondaryLabel
 
         previewButton = makeButton(title: "解析预览", action: #selector(preview))
         previewButton.setImage(UIImage(systemName: "doc.text.magnifyingglass"), for: .normal)
-        previewButton.backgroundColor = .systemBlue
-        previewButton.setTitleColor(.white, for: .normal)
+        previewButton.backgroundColor = AppTheme.Color.secondarySurface
+        previewButton.setTitleColor(AppTheme.Color.brand, for: .normal)
+        previewButton.tintColor = AppTheme.Color.brand
 
         importButton = makeButton(title: "导入数据库", action: #selector(importParsedData))
         importButton.setImage(UIImage(systemName: "tray.and.arrow.down"), for: .normal)
-        importButton.backgroundColor = .systemGreen
+        importButton.backgroundColor = AppTheme.Color.brand
         importButton.setTitleColor(.white, for: .normal)
+        importButton.tintColor = .white
         importButton.isEnabled = false
-        importButton.alpha = 0.45
 
         let actionStack = UIStackView(arrangedSubviews: [pasteButton, previewButton, importButton])
         actionStack.axis = .horizontal
@@ -107,21 +115,45 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         summaryLabel = UILabel()
         summaryLabel.font = .preferredFont(forTextStyle: .subheadline)
         summaryLabel.textColor = .secondaryLabel
-        summaryLabel.numberOfLines = 2
+        summaryLabel.numberOfLines = 0
+        summaryLabel.adjustsFontForContentSizeCategory = true
         summaryLabel.text = "本地导入仅用于备份恢复，不会上传云端。正式数据请在管理后台维护。"
 
-        let inputTitle = sectionTitle("导入摄像头数据")
-        let savedTitle = sectionTitle("本地数据库")
+        let importPanel = AppTheme.makePanel()
+        let importStack = UIStackView(arrangedSubviews: [
+            sectionTitle("导入摄像头数据"),
+            inputTextView,
+            actionStack,
+            summaryLabel
+        ])
+        importStack.axis = .vertical
+        importStack.spacing = AppTheme.Metrics.spacing
+        importPanel.addSubview(importStack)
+        importStack.translatesAutoresizingMaskIntoConstraints = false
 
-        databaseSearchBar = UISearchBar()
-        databaseSearchBar.placeholder = "按摄像头名称搜索"
-        databaseSearchBar.searchBarStyle = .minimal
-        databaseSearchBar.delegate = self
-        databaseSearchBar.accessibilityIdentifier = "camera-name-search"
+        databaseSearchField = UITextField()
+        databaseSearchField.placeholder = "按摄像头名称搜索"
+        databaseSearchField.borderStyle = .none
+        databaseSearchField.clearButtonMode = .whileEditing
+        databaseSearchField.returnKeyType = .search
+        databaseSearchField.autocorrectionType = .no
+        databaseSearchField.autocapitalizationType = .none
+        databaseSearchField.delegate = self
+        databaseSearchField.accessibilityIdentifier = "camera-name-search"
+        databaseSearchField.accessibilityLabel = "按摄像头名称搜索"
+        databaseSearchField.addTarget(self, action: #selector(databaseSearchChanged(_:)), for: .editingChanged)
+
+        let searchContainer = UIView()
+        searchContainer.backgroundColor = AppTheme.Color.secondarySurface
+        searchContainer.layer.cornerRadius = AppTheme.Metrics.controlRadius
+        searchContainer.translatesAutoresizingMaskIntoConstraints = false
+        searchContainer.addSubview(databaseSearchField)
+        databaseSearchField.translatesAutoresizingMaskIntoConstraints = false
 
         countLabel = UILabel()
         countLabel.font = .preferredFont(forTextStyle: .subheadline)
         countLabel.textColor = .secondaryLabel
+        countLabel.adjustsFontForContentSizeCategory = true
 
         tableView = UITableView(frame: .zero, style: .plain)
         tableView.dataSource = self
@@ -129,32 +161,52 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         tableView.rowHeight = 68
         tableView.tableFooterView = UIView()
         tableView.backgroundColor = .clear
+        tableView.keyboardDismissMode = .onDrag
         tableView.accessibilityIdentifier = "camera-saved-list"
+        tableView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        tableView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
         activityIndicator = UIActivityIndicatorView(style: .medium)
         activityIndicator.hidesWhenStopped = true
 
-        let stack = UIStackView(arrangedSubviews: [
-            inputTitle,
-            inputTextView,
-            actionStack,
-            summaryLabel,
-            savedTitle,
-            databaseSearchBar,
+        let databasePanel = AppTheme.makePanel()
+        let databaseStack = UIStackView(arrangedSubviews: [
+            sectionTitle("本地数据库"),
+            searchContainer,
             countLabel,
             tableView
         ])
-        stack.axis = .vertical
-        stack.spacing = 10
-        view.addSubview(stack)
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        databaseStack.axis = .vertical
+        databaseStack.spacing = AppTheme.Metrics.spacing
+        databasePanel.addSubview(databaseStack)
+        databaseStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let rootStack = UIStackView(arrangedSubviews: [importPanel, databasePanel])
+        rootStack.axis = .vertical
+        rootStack.spacing = 12
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(rootStack)
+
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
-            inputTextView.heightAnchor.constraint(equalToConstant: 170),
-            actionStack.heightAnchor.constraint(equalToConstant: 42)
+            rootStack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            rootStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            rootStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            rootStack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            importStack.topAnchor.constraint(equalTo: importPanel.topAnchor, constant: AppTheme.Metrics.panelPadding),
+            importStack.leadingAnchor.constraint(equalTo: importPanel.leadingAnchor, constant: AppTheme.Metrics.panelPadding),
+            importStack.trailingAnchor.constraint(equalTo: importPanel.trailingAnchor, constant: -AppTheme.Metrics.panelPadding),
+            importStack.bottomAnchor.constraint(equalTo: importPanel.bottomAnchor, constant: -AppTheme.Metrics.panelPadding),
+            inputTextView.heightAnchor.constraint(equalToConstant: 150),
+            actionStack.heightAnchor.constraint(equalToConstant: AppTheme.Metrics.controlHeight),
+            databaseStack.topAnchor.constraint(equalTo: databasePanel.topAnchor, constant: AppTheme.Metrics.panelPadding),
+            databaseStack.leadingAnchor.constraint(equalTo: databasePanel.leadingAnchor, constant: AppTheme.Metrics.panelPadding),
+            databaseStack.trailingAnchor.constraint(equalTo: databasePanel.trailingAnchor, constant: -AppTheme.Metrics.panelPadding),
+            databaseStack.bottomAnchor.constraint(equalTo: databasePanel.bottomAnchor, constant: -AppTheme.Metrics.panelPadding),
+            searchContainer.heightAnchor.constraint(equalToConstant: AppTheme.Metrics.controlHeight),
+            databaseSearchField.leadingAnchor.constraint(equalTo: searchContainer.leadingAnchor, constant: 12),
+            databaseSearchField.trailingAnchor.constraint(equalTo: searchContainer.trailingAnchor, constant: -12),
+            databaseSearchField.topAnchor.constraint(equalTo: searchContainer.topAnchor),
+            databaseSearchField.bottomAnchor.constraint(equalTo: searchContainer.bottomAnchor)
         ])
 
         view.addSubview(activityIndicator)
@@ -169,15 +221,18 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         let label = UILabel()
         label.text = title
         label.font = .preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
         return label
     }
 
     private func makeButton(title: String, action: Selector) -> UIButton {
-        var configuration = UIButton.Configuration.filled()
-        configuration.title = title
-        configuration.imagePadding = 6
-        configuration.cornerStyle = .medium
-        let button = UIButton(configuration: configuration)
+        let button = PressFeedbackButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.layer.cornerRadius = AppTheme.Metrics.controlRadius
+        button.imageView?.contentMode = .scaleAspectFit
+        button.accessibilityTraits = .button
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
     }
@@ -329,7 +384,11 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
     }
 
     private var databaseSearchText: String {
-        databaseSearchBar?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        databaseSearchField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    @objc private func databaseSearchChanged(_ textField: UITextField) {
+        reloadSavedCameras()
     }
 
     private func updateCountLabel() {
@@ -355,7 +414,7 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
                     attributes: [
                         .font: UIFont.preferredFont(forTextStyle: .caption1),
                         .foregroundColor: UIColor.white,
-                        .backgroundColor: UIColor.systemRed
+                        .backgroundColor: AppTheme.Color.camera
                     ]
                 )
             )
@@ -368,7 +427,7 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
                     attributes: [
                         .font: UIFont.preferredFont(forTextStyle: .caption1),
                         .foregroundColor: UIColor.white,
-                        .backgroundColor: UIColor.systemBlue
+                        .backgroundColor: AppTheme.Color.brand
                     ]
                 )
             )
@@ -427,12 +486,9 @@ final class CameraImportViewController: UIViewController, UITextViewDelegate, UI
         summaryLabel.text = "云端同步失败，继续使用本地缓存：\(error.localizedDescription)"
     }
 
-    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
-        reloadSavedCameras()
-    }
-
-    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
-        searchBar.resignFirstResponder()
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        textField.resignFirstResponder()
+        return true
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {

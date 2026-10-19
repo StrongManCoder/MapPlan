@@ -224,7 +224,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MapPlanPro/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "进京了吗";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于在地图上显示当前位置并辅助规划路线。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于将当前位置设为起点，并在地图上显示当前位置。";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
@@ -261,7 +261,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MapPlanPro/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "进京了吗";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于在地图上显示当前位置并辅助规划路线。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于将当前位置设为起点，并在地图上显示当前位置。";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
