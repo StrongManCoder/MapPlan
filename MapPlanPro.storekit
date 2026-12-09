@@ -1,0 +1,167 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "zh_CN",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "A8F5E3D2-6C19-4B94-9E51-8C7D1A2B3C4D",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "198",
+      "familyShareable" : true,
+      "internalID" : "PRO_LIFETIME_001",
+      "localizations" : [
+        {
+          "description" : "一次付费，永久解锁无限次摄像头自动避让路线规划与全部高级功能",
+          "displayName" : "MapPlanPro 永久买断会员",
+          "locale" : "zh_CN"
+        }
+      ],
+      "productID" : "com.mapPlan.MapPlanPro.pro.lifetime",
+      "referenceName" : "MapPlanPro Lifetime Pro",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6700000001",
+    "_DeveloperTeamID" : "MAPPLANPRO",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "zh_CN",
+    "_storefront" : "CHN",
+    "_storeKitErrors" : [
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Load Products"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Purchase"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Verification"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Store Sync"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Subscription Status"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Transaction"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Manage Subscriptions Sheet"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Refund Request Sheet"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Offer Code Redeem Sheet"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21500001",
+      "localizations" : [
+        {
+          "description" : "解锁无限次摄像头自动避让路线规划与高德导航高级功能",
+          "displayName" : "MapPlanPro Pro 会员",
+          "locale" : "zh_CN"
+        }
+      ],
+      "name" : "MapPlanPro Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "18",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "PRO_MONTHLY_001",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "按月订阅，畅享无限次摄像头自动避让路线重算",
+              "displayName" : "连续包月 Pro 会员",
+              "locale" : "zh_CN"
+            }
+          ],
+          "productID" : "com.mapPlan.MapPlanPro.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "MapPlanPro Monthly Pro",
+          "subscriptionGroupID" : "21500001",
+          "type" : "AutoRenewingSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "98",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "PRO_YEARLY_001",
+          "introductoryOffer" : {
+            "internalID" : "PRO_YEARLY_TRIAL_3D",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P3D"
+          },
+          "localizations" : [
+            {
+              "description" : "按年订阅立省 55%，含 3 天免费试用，全年无限次自动避让",
+              "displayName" : "连续包年 Pro 会员",
+              "locale" : "zh_CN"
+            }
+          ],
+          "productID" : "com.mapPlan.MapPlanPro.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "MapPlanPro Yearly Pro",
+          "subscriptionGroupID" : "21500001",
+          "type" : "AutoRenewingSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

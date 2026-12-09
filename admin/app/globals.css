@@ -940,6 +940,127 @@ h2 {
   min-height: 150px;
 }
 
+/* 法律文档页（隐私政策 / 使用条款） */
+.legal-shell {
+  min-height: 100vh;
+  padding: 40px 16px 64px;
+  background:
+    linear-gradient(135deg, rgba(114, 217, 142, 0.06), transparent 34%),
+    var(--bg);
+}
+
+.legal-panel {
+  width: min(100%, 820px);
+  margin: 0 auto;
+  padding: 32px clamp(20px, 4vw, 44px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.legal-header h1 {
+  margin-top: 10px;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+
+.legal-meta {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* Keep each date on one line instead of breaking between CJK characters. */
+.legal-meta span {
+  white-space: nowrap;
+}
+
+.legal-meta span + span {
+  margin-left: 6px;
+}
+
+.legal-body {
+  display: grid;
+  gap: 22px;
+  margin-top: 26px;
+}
+
+.legal-body section {
+  display: grid;
+  gap: 10px;
+}
+
+.legal-body h2 {
+  font-size: 1.05rem;
+}
+
+.legal-body h3 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #dceae7;
+}
+
+.legal-body p,
+.legal-body li {
+  color: #c7d8d7;
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+
+.legal-body ul,
+.legal-body ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.legal-body a {
+  color: var(--green);
+}
+
+.legal-table-wrap {
+  overflow-x: auto;
+}
+
+.legal-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.legal-body th,
+.legal-body td {
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  color: #c7d8d7;
+}
+
+.legal-body th {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.legal-body .legal-highlight {
+  padding: 12px 14px;
+  color: #ffd197;
+  border: 1px solid rgba(240, 182, 110, 0.35);
+  background: rgba(240, 182, 110, 0.08);
+}
+
+.legal-footer {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.legal-footer a {
+  color: var(--green);
+}
+
 @media (max-width: 760px) {
   .district-row {
     grid-template-columns: 88px minmax(0, 1fr) 96px;

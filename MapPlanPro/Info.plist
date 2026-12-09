@@ -3,7 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>AMapAPIKey</key>
-	<string>YOUR_AMAP_IOS_API_KEY</string>
+	<string>bc0eab54dfcea677062a6ac3fb556d6d</string>
+	<key>CameraAPIBaseURL</key>
+	<string></string>
+	<key>CameraAdminURL</key>
+	<string></string>
+	<key>PrivacyPolicyURL</key>
+	<string>https://admin-rho-three-49.vercel.app/privacy</string>
+	<key>TermsOfUseURL</key>
+	<string>https://admin-rho-three-49.vercel.app/terms</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>iosamap</string>
@@ -13,8 +21,6 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>用于将当前位置设为起点，并在地图上显示当前位置。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

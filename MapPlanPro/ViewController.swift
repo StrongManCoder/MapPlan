@@ -1150,6 +1150,29 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
             return
         }
 
+        if automaticAvoidanceAttempt == 0 {
+            guard SubscriptionManager.shared.canPerformAutomaticAvoidance else {
+                // The route through the cameras is still offered for navigation, but only if it could be drawn.
+                guard render(route: route, origin: origin, destination: destination) else {
+                    isOriginFixedForRoute = false
+                    finishRoutePlanning(generation)
+                    return
+                }
+                finishRoutePlanning(generation)
+                navigateButton.isHidden = false
+                let isTrialEligible = (SubscriptionManager.shared.firstFreeTrialEligiblePlan != nil)
+                statusLabel.text = isTrialEligible
+                    ? "路线途经 \(cameras.count) 个摄像头（可免费试用 3 天自动避让）"
+                    : "检测到路线途经 \(cameras.count) 个摄像头（开通 Pro 自动避让）"
+                let reasonText = isTrialEligible
+                    ? "当前路线途经 \(cameras.count) 个摄像头，今日限免次数已用完。立即 0 元开启 3 天免费试用，解锁无限次全自动避让重算！"
+                    : "当前路线途经 \(cameras.count) 个摄像头，今日免费自动避让次数已用完。开通 Pro 立即解锁无限次全自动避让重算！"
+                presentSubscriptionPaywall(reason: reasonText)
+                return
+            }
+            SubscriptionManager.shared.consumeFreeAutoAvoidanceIfNeeded()
+        }
+
         guard automaticAvoidanceAttempt < maximumAutomaticAvoidanceAttempts else {
             let radiusText = NavigationSettings.formattedRadius(cameraRouteMatchToleranceMeters)
             failRoutePlanning(
@@ -2118,4 +2141,14 @@ final class ViewController: UIViewController, MAMapViewDelegate, CLLocationManag
             arrow.fill()
         }
     }()
+
+    private func presentSubscriptionPaywall(reason: String?) {
+        let paywall = SubscriptionPaywallViewController(triggerReason: reason)
+        paywall.onSubscriptionUnlocked = { [weak self] in
+            self?.planRoute()
+        }
+        let nav = UINavigationController(rootViewController: paywall)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
 }

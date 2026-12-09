@@ -19,7 +19,13 @@ done
 APP_NAME="${APP_NAME:-MapPlanPro}"
 SCHEME="${SCHEME:-MapPlanPro}"
 CONFIGURATION="${CONFIGURATION:-Release}"
-EXPORT_METHOD="${EXPORT_METHOD:-ad-hoc}"
+# "ad-hoc" is deprecated by Xcode; it is still accepted and mapped below.
+EXPORT_METHOD="${EXPORT_METHOD:-release-testing}"
+# Signing overrides are only passed to xcodebuild when they were set explicitly.
+# As command-line settings they would apply to every target in the build, including
+# Pods, whose resource bundles must not take the app's bundle ID.
+TEAM_ID_OVERRIDE="${TEAM_ID:-}"
+BUNDLE_ID_OVERRIDE="${BUNDLE_ID:-}"
 TEAM_ID="${TEAM_ID:-XMKPR5ZK3Z}"
 BUNDLE_ID="${BUNDLE_ID:-com.mapPlan.MapPlanPlus}"
 WORKSPACE="${WORKSPACE:-MapPlanPro.xcworkspace}"
@@ -47,7 +53,9 @@ Required:
 Common options:
   --token TOKEN          fir.im API token. Same as FIR_TOKEN.
   --changelog TEXT      Release note for fir.im. Same as CHANGELOG.
-  --method METHOD       Export method: ad-hoc, development, enterprise, app-store.
+  --method METHOD       Export method: release-testing (default), debugging,
+                         enterprise, app-store-connect. The deprecated names
+                         ad-hoc, development and app-store are accepted as aliases.
   --configuration NAME  Xcode configuration. Default: Release.
   --scheme NAME         Xcode scheme. Default: MapPlanPro.
   --workspace PATH      Xcode workspace. Default: MapPlanPro.xcworkspace.
@@ -59,8 +67,9 @@ Common options:
   -h, --help            Show this help.
 
 Useful environment overrides:
-  TEAM_ID=XMKPR5ZK3Z
-  BUNDLE_ID=com.mapPlan.MapPlanPlus
+  TEAM_ID=XMKPR5ZK3Z    Team for the export plist. Passed to xcodebuild only when set,
+                        otherwise the project's own signing team is used.
+  BUNDLE_ID=com.mapPlan.MapPlanPlus  Passed to xcodebuild only when set.
   RUN_POD_INSTALL=1
   ALLOW_PROVISIONING_UPDATES=0
   OUTPUT_ROOT=/path/to/output
@@ -70,7 +79,10 @@ Useful environment overrides:
 Local config:
   Copy admin/scripts/build-upload-firim.env.example to
   admin/scripts/build-upload-firim.local.env, then fill FIR_TOKEN.
-  The local env file is ignored by git.
+  Either that file or .env.fir.local in the repository root works;
+  both are ignored by git.
+  Xcode must be signed in to the Apple ID that owns the team, otherwise
+  automatic signing cannot resolve provisioning profiles.
 
 Recommended fir.im uploader:
   Download go-fir-cli from https://github.com/PGYER/go-fir-cli/releases
@@ -82,42 +94,60 @@ Ruby fir-cli is still supported as a fallback:
 USAGE
 }
 
+# Fail with a clear message when an option is given without its value.
+# ("--changelog" as the last argument would otherwise exit silently.)
+take_option_value() {
+  if [[ $# -lt 2 || -z "${2:-}" ]]; then
+    echo "Option $1 requires a value." >&2
+    exit 2
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --token)
-      FIR_TOKEN="${2:-}"
+      take_option_value "$@"
+      FIR_TOKEN="$2"
       shift 2
       ;;
     --changelog)
-      CHANGELOG="${2:-}"
+      take_option_value "$@"
+      CHANGELOG="$2"
       shift 2
       ;;
     --method)
-      EXPORT_METHOD="${2:-}"
+      take_option_value "$@"
+      EXPORT_METHOD="$2"
       shift 2
       ;;
     --configuration)
-      CONFIGURATION="${2:-}"
+      take_option_value "$@"
+      CONFIGURATION="$2"
       shift 2
       ;;
     --scheme)
-      SCHEME="${2:-}"
+      take_option_value "$@"
+      SCHEME="$2"
       shift 2
       ;;
     --workspace)
-      WORKSPACE="${2:-}"
+      take_option_value "$@"
+      WORKSPACE="$2"
       shift 2
       ;;
     --project)
-      PROJECT="${2:-}"
+      take_option_value "$@"
+      PROJECT="$2"
       shift 2
       ;;
     --build-with)
-      BUILD_WITH="${2:-}"
+      take_option_value "$@"
+      BUILD_WITH="$2"
       shift 2
       ;;
     --fir-cli)
-      FIR_CLI_BIN="${2:-}"
+      take_option_value "$@"
+      FIR_CLI_BIN="$2"
       shift 2
       ;;
     --skip-upload)
@@ -154,11 +184,15 @@ if [[ "$RUN_POD_INSTALL" == "1" ]]; then
 fi
 
 if [[ "$SKIP_UPLOAD" != "1" ]]; then
-  if [[ -z "$FIR_TOKEN" ]]; then
-    echo "FIR_TOKEN is required for upload." >&2
-    echo "Example: FIR_TOKEN=your_token admin/scripts/build-upload-firim.sh" >&2
-    exit 1
-  fi
+  # The example config ships with a placeholder, which would otherwise pass an empty check.
+  case "$FIR_TOKEN" in
+    ""|*replace_with*|your_token|your_fir_token)
+      echo "FIR_TOKEN is required for upload." >&2
+      echo "Set it in admin/scripts/build-upload-firim.local.env or pass --token." >&2
+      echo "A placeholder value from the example file is not accepted." >&2
+      exit 1
+      ;;
+  esac
 fi
 
 FIR_UPLOAD_TOOL=""
@@ -224,6 +258,22 @@ case "$BUILD_WITH" in
     ;;
 esac
 
+# Xcode deprecated the old export method names; map them instead of failing inside xcodebuild.
+case "$EXPORT_METHOD" in
+  ad-hoc) EXPORT_METHOD="release-testing" ;;
+  development) EXPORT_METHOD="debugging" ;;
+  app-store) EXPORT_METHOD="app-store-connect" ;;
+esac
+
+case "$EXPORT_METHOD" in
+  release-testing|debugging|enterprise|app-store-connect) ;;
+  *)
+    echo "Unsupported export method: $EXPORT_METHOD" >&2
+    echo "Expected one of: release-testing, debugging, enterprise, app-store-connect." >&2
+    exit 2
+    ;;
+esac
+
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUTPUT_DIR="$OUTPUT_ROOT/$STAMP"
 ARCHIVE_PATH="$OUTPUT_DIR/$APP_NAME.xcarchive"
@@ -238,10 +288,29 @@ UPLOAD_INFO="$OUTPUT_DIR/fir-upload-info.json"
 
 mkdir -p "$EXPORT_PATH" "$DERIVED_DATA_PATH" "$LOG_DIR"
 
+# With `set -E` this trap is inherited by functions and subshells, so any failed
+# step reports where it stopped and where the logs are. The marker keeps it to a
+# single message when both a subshell and its parent fail.
+on_error() {
+  local exit_code=$?
+  if [[ ! -f "$OUTPUT_DIR/.build-failed" ]]; then
+    touch "$OUTPUT_DIR/.build-failed"
+    echo >&2
+    echo "Build failed at line $1 (exit code $exit_code)." >&2
+    echo "Logs: $LOG_DIR" >&2
+  fi
+}
+trap 'on_error $LINENO' ERR
+
 if [[ -z "$CHANGELOG" ]]; then
   GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || true)"
+  # Mark builds from uncommitted changes so the changelog does not claim a clean commit.
+  GIT_DIRTY=""
+  if [[ -n "$GIT_SHA" ]] && [[ -n "$(git status --porcelain 2>/dev/null || true)" ]]; then
+    GIT_DIRTY="-dirty"
+  fi
   if [[ -n "$GIT_SHA" ]]; then
-    CHANGELOG="Local build $STAMP ($GIT_SHA)"
+    CHANGELOG="Local build $STAMP ($GIT_SHA$GIT_DIRTY)"
   else
     CHANGELOG="Local build $STAMP"
   fi
@@ -267,6 +336,8 @@ cat > "$EXPORT_OPTIONS" <<PLIST
 </dict>
 </plist>
 PLIST
+
+plutil -lint "$EXPORT_OPTIONS" >/dev/null
 
 build_container_args=()
 build_container_name=""
@@ -296,7 +367,17 @@ if [[ "$ALLOW_PROVISIONING_UPDATES" == "1" ]]; then
   provisioning_args=(-allowProvisioningUpdates)
 fi
 
+# The system bash is 3.2, which treats an empty array as unbound under `set -u`.
+# `${arr[@]+"${arr[@]}"}` expands to nothing when the array is empty.
 archive_app() {
+  local target_settings=()
+  if [[ -n "$TEAM_ID_OVERRIDE" ]]; then
+    target_settings+=("DEVELOPMENT_TEAM=$TEAM_ID")
+  fi
+  if [[ -n "$BUNDLE_ID_OVERRIDE" ]]; then
+    target_settings+=("PRODUCT_BUNDLE_IDENTIFIER=$BUNDLE_ID")
+  fi
+
   echo "Archiving with $build_container_name"
   xcodebuild archive \
     "${build_container_args[@]}" \
@@ -305,24 +386,36 @@ archive_app() {
     -destination "generic/platform=iOS" \
     -archivePath "$ARCHIVE_PATH" \
     -derivedDataPath "$DERIVED_DATA_PATH" \
-    DEVELOPMENT_TEAM="$TEAM_ID" \
-    PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
-    "${provisioning_args[@]}" \
+    ${target_settings[@]+"${target_settings[@]}"} \
+    ${provisioning_args[@]+"${provisioning_args[@]}"} \
     2>&1 | tee "$ARCHIVE_LOG"
 }
 
 if [[ "$RUN_POD_INSTALL" == "1" ]]; then
   echo "Running pod install"
-  pod install
+  pod install 2>&1 | tee "$LOG_DIR/pod-install.log"
+fi
+
+# xcodebuild only reports this after the build has started; fail early with a hint instead.
+if [[ "$build_container_name" == workspace* &&
+      -f "$ROOT_DIR/Podfile.lock" && -f "$ROOT_DIR/Pods/Manifest.lock" ]] &&
+   ! diff -q "$ROOT_DIR/Podfile.lock" "$ROOT_DIR/Pods/Manifest.lock" >/dev/null 2>&1; then
+  echo "Pods are out of sync with Podfile.lock." >&2
+  echo "Run 'pod install' or start with RUN_POD_INSTALL=1." >&2
+  exit 1
 fi
 
 if ! archive_app; then
   if [[ "$BUILD_WITH" == "auto" && "$build_container_name" == workspace* ]] &&
      grep -q "is not a workspace file" "$ARCHIVE_LOG"; then
     echo "Workspace was rejected by xcodebuild; retrying with $PROJECT"
+    # Keep the failed attempt; archive_app overwrites $ARCHIVE_LOG.
+    mv "$ARCHIVE_LOG" "$LOG_DIR/archive-first-attempt.log"
     set_project_container
     archive_app
   else
+    # An explicit exit does not fire the ERR trap, so report the logs here.
+    echo "Archive failed. Logs: $LOG_DIR" >&2
     exit 1
   fi
 fi
@@ -332,7 +425,7 @@ xcodebuild -exportArchive \
   -archivePath "$ARCHIVE_PATH" \
   -exportPath "$EXPORT_PATH" \
   -exportOptionsPlist "$EXPORT_OPTIONS" \
-  "${provisioning_args[@]}" \
+  ${provisioning_args[@]+"${provisioning_args[@]}"} \
   2>&1 | tee "$EXPORT_LOG"
 
 IPA_PATH="$(find "$EXPORT_PATH" -maxdepth 1 -name '*.ipa' -print -quit)"
@@ -380,12 +473,21 @@ fi
 INSTALL_URL="$(
   {
     grep -E '下载页面:|Download' "$UPLOAD_LOG" | grep -Eo 'https?://[^[:space:]]+' || true
-    grep -Eo 'https?://([^[:space:]/]+\.)?(fir\.im|betaqr\.com)/[^[:space:]]+' "$UPLOAD_LOG" || true
+    grep -Eo 'https?://([^[:space:]/]+\.)?(fir\.im|betaqr\.com|fir\.xcxwo\.com)/[^[:space:]]+' "$UPLOAD_LOG" || true
     if [[ -f "$UPLOAD_INFO" ]]; then
       grep -Eo 'https?://[^"[:space:]]+' "$UPLOAD_INFO" || true
     fi
   } | tail -n 1
 )"
+
+# The uploader's exit code alone is not enough: do not report success when it
+# produced neither an install URL nor its upload info file.
+if [[ ! -s "$UPLOAD_INFO" && -z "$INSTALL_URL" ]]; then
+  echo "Upload finished without an install URL or upload info file." >&2
+  echo "Check $UPLOAD_LOG" >&2
+  exit 1
+fi
+
 QR_PATH=""
 
 if [[ "$FIR_UPLOAD_TOOL" == "go-fir-cli" && -f "$OUTPUT_DIR/qr.png" ]]; then

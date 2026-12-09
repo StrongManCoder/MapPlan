@@ -28,6 +28,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         CameraSyncCoordinator.shared.syncIfConfigured()
+        // Expiry does not produce a transaction, so re-read entitlements whenever the app comes back.
+        Task { await SubscriptionManager.shared.refreshEntitlements() }
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
